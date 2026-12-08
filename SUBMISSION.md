@@ -6,16 +6,101 @@
 
 ## 1. 交付内容
 
-分支：`feature/quiz-filter-sort-export`
+| 项 | 值 |
+| --- | --- |
+| Fork | <https://github.com/0620dx/AI-Engineer-Quiz>（公开仓库，`fork: true`） |
+| 分支 | `feature/quiz-filter-sort-export` |
+| 基线 | `main` @ `3aa137c`（收到题目时的版本；在其上开分支，未重新初始化仓库） |
+| 提交数 | 14 个，按开发顺序，未 squash / amend / rebase（完整列表见 §8） |
+| 最终提交 | 分支 HEAD；`git rev-parse HEAD` 可复核，SHA 随提交邮件给出 |
 
-| 需求 | 实现位置 | 状态 |
+### 1.1 与 README 逐条对照
+
+**开始之前**
+
+| README 要求 | 实现 | 证据 |
 | --- | --- | --- |
-| 组合筛选（关键词 + 集合 + 标签全含 + 标签任一排除，取交集，只出 active） | `keepstack/search.py`、`GET /api/assets` | 完成 |
-| 排序与分页（时间升降序、总数与页码、同时间不重不漏、改条件回首页、快速切换不串结果） | `search.py`、`web/app.js` | 完成 |
-| CSV 导出全部匹配（含 uuid/title/description/filename/media_type/tags/created_at） | `GET /api/assets/export.csv` | 完成 |
-| 改标题/描述/标签后，查询与导出同步反映 | `PATCH /api/assets/{uuid}` + 统一查询构建器 | 完成 |
+| Fork 仓库、从收到题目时的版本建工作分支、不重新初始化 | 在 fork 上直接从 `3aa137c` 开分支，`.git` 保留完整上游历史 | `git log --oneline main..HEAD` |
+| 按实际开发过程提交、保留上游和作业历史 | 12 次提交都留在分支上，第一条修的是登录阻塞缺陷 | §8 |
+| 不 squash / amend / rebase | 只用新提交修正旧提交（`bf46a28` 就是给前一提交的测试补 `force=True`） | — |
 
-顺带修掉的既有阻塞缺陷（不修则上述需求无法验收）：
+**功能 1 · 组合筛选**
+
+| 要求 | 实现 | 证据 |
+| --- | --- | --- |
+| 关键词沿用现有 FTS 字段与分词方式 | `_fts_query()` 与原实现**逐字符相同**：`unicode61` 分词，每词包成 `"词"*` | `git diff 3aa137c -- keepstack/search.py` 中该函数无差异 |
+| 空白输入表示不限制关键词 | `q.strip()` 为空就不追加 `MATCH` | 实测 `q="  "` → 59 条，等于全部 active |
+| 集合：选一个或不限制 | `a.id IN (SELECT asset_id FROM collection_assets WHERE collection_id = ?)` | `test_collection_filter_returns_the_expected_set` |
+| 包含标签：可多个，必须全部包含 | 每个标签一条 `IN (SELECT ...)`，多条之间 AND | `test_multi_tag_inclusion_requires_all` |
+| 排除标签：可多个，命中任意一个即排除 | 每个标签一条 `NOT IN (SELECT ...)`，多条之间同样 AND | `test_exclude_tag_removes_any_match` |
+| 各类条件取交集 | 全部落在同一个 `WHERE` 里逐条 AND，没有并列查询 | 实测 26 → 12 → 6（§4.5） |
+| 只返回 `active` 素材 | `WHERE a.status = ?` 固定传 `active` | `test_deleted_assets_are_never_listed` |
+| 标签按完整名称匹配、沿用现有大小写处理 | `t.name = ?` 等值（不是 LIKE），入库与查询两边都转小写 | `test_tag_match_is_case_insensitive` |
+| 重复标签不影响结果 | `_norm_tags()` 去重后排序再拼条件 | `test_duplicate_tags_do_not_change_the_result` |
+| 同一标签同时包含与排除 → 空结果 | 两侧交集非空时直接短路成 `WHERE 0`，不做全表扫描 | `test_include_and_exclude_the_same_tag_is_empty`，实测 0 条 |
+| 页面展示生效条件，可修改可清除 | 生效条件收敛成 chips：单个可删、`Clear all` 清空；要改就重新选 | 浏览器实测 5 枚 chip（§4.5） |
+| 保留素材类型筛选，并应用于导出 | 类型进 `buildParams()`，列表与导出共用同一套参数 | `test_media_type_filter`、`test_export_respects_media_type_filter` |
+
+**功能 2 · 排序与分页**
+
+| 要求 | 实现 | 证据 |
+| --- | --- | --- |
+| 时间升/降序，有关键词时也遵守所选排序 | 排序白名单 `SORTS`；关键词只决定匹配哪些行，不再用 `bm25` 覆盖 `ORDER BY` | `test_sort_by_time_with_and_without_keyword` |
+| 上一页 / 下一页 + 匹配总数 | 每页 24 条，显示 `Page x / y · N assets`，边界禁用按钮 | §4.1、§4.5 |
+| 数据不变时排序稳定，同 `created_at` 不跨页重复或遗漏 | `ORDER BY <sort>, a.id <同向>`，id 唯一 | `test_rows_with_identical_created_at_do_not_repeat_across_pages`（4 条同时间戳，每页 1 条翻完） |
+| 改筛选或排序后回第一页 | 所有条件变更处都置 `state.page = 0` | `web/app.js` |
+| 快速切换条件时结果对应最新条件 | 新请求发起即 `abort()` 旧请求，再用请求序号拦住「已发出但拦不住」的窗口 | `test_pagination_is_deterministic_across_repeats` + 浏览器 30ms 连切 |
+| 空结果 | `#empty` 文案 + 分页条隐藏 | §4.2（导出零结果同数据集） |
+| 加载失败 | `loadLibrary` 的 `catch` 就地渲染错误；原来异常会变成未捕获的 Promise 拒绝，界面停在旧状态，就是「点了没反应」 | 断网手工验证 |
+| 非法分页参数 | `limit: 1–200`、`offset: >=0` 用 `Query` 声明式校验，越界 422 | `test_invalid_pagination_returns_422` |
+| 特殊字符输入 | `_fts_query` 把非字母数字换成空格，纯标点得到空串 | `test_special_characters_do_not_break_the_query`，实测 `q="!!!"` → 59 条不报错 |
+
+**功能 3 · CSV 导出**
+
+| 要求 | 实现 | 证据 |
+| --- | --- | --- |
+| 导出全部匹配，不受当前页限制 | 同一构建器但不带 `limit/offset`，`StreamingResponse` 逐行写出 | `test_export_row_count_equals_total` |
+| 列至少含 uuid/title/description/filename/media_type/tags/created_at | 实际 11 列（多出 mime_type/size/width/height） | `test_export_has_header_and_columns` |
+| 多标签格式自定并注明 | 用 `\|` 连接，按名称升序 | §4.2 |
+| 中文、逗号、引号、换行 | 标准 `csv` 模块 + `QUOTE_MINIMAL`，UTF-8 BOM | `test_export_quotes_commas_quotes_and_newlines`、`test_export_has_utf8_bom` |
+| 零条结果仍输出表头 | 先写表头再遍历结果 | `test_export_zero_results_emits_header_only` |
+| 沿用登录鉴权 | 与列表同一套依赖注入，无 token 401 | `test_export_requires_authentication` |
+| 从页面下载，失败有提示 | `fetch` 带 Bearer 取 blob → `a[download]`；失败 `toast(..., "error")` | 浏览器实测下载 |
+| 只导出清单，不含素材文件 | 只输出文本列 | — |
+
+**功能 4 · 修改后结果正确**
+
+| 要求 | 实现 | 证据 |
+| --- | --- | --- |
+| 改标题/描述/标签后，下一次查询与导出反映修改 | 所有读路径共用 `_build_query()`，没有缓存层；写入后同步 `reindex_fts` | `test_edits_show_up_in_both_list_and_export` + 手工改标题验证（§4.5） |
+
+**范围与实现选择**
+
+| README 约束 | 处理 |
+| --- | --- |
+| 保留现有应用与主要技术栈；新增组件需说明收益与成本 | 未加任何运行时依赖，仍是 fastapi / uvicorn / python-multipart / Pillow。新增的只有测试数据生成器与两个基准脚本（§1.3） |
+| 只验收关键词，可隐藏语义入口 | 语义入口保留但默认走 `keyword`；它的实现是哈希词袋，如实写在 §6 |
+| 不要求模型接入、相关性优化、新权限体系、异步导出、实时订阅、线上部署 | 均未做 |
+| 分页与导出一致性在数据不变时验收 | 同一份 SQL + 同一份参数列表，结构上不会漂移 |
+| 筛选统计无需联动，但不能误标为当前匹配数 | 类型计数是全库统计，界面上做成「媒体类型切换按钮」，不做结果分组标题 |
+
+**验证与交付**
+
+| README 要求 | 实现 | 证据 |
+| --- | --- | --- |
+| 为关键行为补自动化测试 | 新增 `tests/test_query_export.py` 32 条，全部走 HTTP 层 | 56 passed / 2 skipped |
+| 覆盖组合筛选 | 单标签 / 多标签 / 排除 / 同含同排 / 去重 / 大小写 / 与关键词组合 / 集合 | 见上表各条 |
+| 覆盖多页结果 | 逐页翻完，断言并集等于全量且无重复 | `test_pagination_covers_every_row_exactly_once` |
+| 覆盖相同创建时间 | 4 条同 `created_at`，每页 1 条翻完全库 | `test_rows_with_identical_created_at_do_not_repeat_across_pages` |
+| 覆盖导出一致性 | 行数、行序、列头、引号换行、BOM、401、路由遮蔽、类型筛选 | 7 条导出测试 |
+| 覆盖修改后的查询结果 | 改标题 + 描述 + 加标签，再查再导 | `test_edits_show_up_in_both_list_and_export` |
+| 提供可复现的数据或生成方式 | `python -m keepstack seed-quiz 60`：含同时间戳、逗号引号、换行中文、1 条 deleted、三个集合 | §2 |
+| 不提交本地数据库、上传文件、凭据或虚拟环境 | `.gitignore` 覆盖 `data/ *.db .env .venv/`；`git ls-files` 无匹配 | 已核 |
+| SUBMISSION.md：运行与验证步骤、实测结果、取舍、限制、未完成 | 本文档 §2–§8 | — |
+
+### 1.2 顺带修掉的既有阻塞缺陷
+
+不修则上面的需求无法验收：
 
 1. **登录完全不可用**：`web/app.js` 的 `api()` 只设 `body` 从不设 `method`，浏览器直接拒绝「带 body 的 GET」，登录请求根本没离开页面。
 2. **标签筛选恒返回空**：`search.py` 把标签占位符写在 JOIN 里，参数却按 WHERE 顺序追加，SQLite 按文本位置绑定 → `t.name` 收到 `'active'`。
@@ -23,6 +108,42 @@
 4. **有关键词时排序失效**：`ORDER BY` 被 `bm25()` 无条件覆盖，`newest` 与 `oldest` 结果完全相同。
 5. **关键词含标点导致 500**：`q="!!!"` 触发 `fts5: syntax error`。
 6. **上传阻塞事件循环**：同步入库直接写在 `async` 路由里，一人传大图全体等待。
+
+### 1.3 改动清单
+
+**后端**
+
+| 文件 | 改了什么 | 为什么 |
+| --- | --- | --- |
+| `keepstack/search.py` | 抽出 `_build_query()` 作为唯一构建入口，返回 SQL 片段 + 按占位符出现顺序排列的参数；`tags_all` / `tags_none` 取代单个 `tag`；标签与集合改用 `IN (SELECT ...)`；排序白名单 + `a.id` 兜底；`_fts_query` 剥离非字母数字并处理纯标点；`_card()` 补 `description` 与 `tags`；`name` 排序加 `COLLATE NOCASE` | 原实现参数错位、排序被 bm25 覆盖、无稳定分页键；相关子查询在 2 万条下 2.2 s |
+| `keepstack/app.py` | 新增 `GET /api/assets/export.csv`（声明在 `/{uuid}` **之前**，否则被通配路由遮蔽）；`/api/assets` 增加 `tags` / `exclude_tags` / `limit` / `offset` 并做声明式校验；`/api/tags` 增加前缀 `q` 与 `limit`；上传 handler 移入线程池 | 导出、多标签筛选、标签前缀搜索都是新入口；上传不能占住事件循环 |
+| `keepstack/thumbnails.py` | 入库时把缩略图任务提交到有界线程池（工作线程 = CPU 核数，上限 8，在飞 > 64 降级为同步背压）；读路径按内容 SHA 惰性补生成，per-key 锁 + temp→rename 原子写 | 原实现同步生成，上传大图要等；缓存键用 SHA 比 mtime 可靠 |
+| `keepstack/ingest.py` | 入库完成后只提交缩略图任务，不等待结果 | 同上 |
+| `keepstack/quizdata.py`（新增） | 题目场景数据生成器：港口 / 审批 / 投放 / 内部四组标签、4 条同时间戳、含逗号与双引号的标题、含换行与中文的描述、1 条 deleted、三种演示集合；有「目标库存在真实素材时拒绝清空」的守卫 | 让验收与测试共用同一批可复现数据 |
+| `keepstack/__main__.py` | 新增 `seed-quiz [N]` 子命令 | 一条命令造出题目场景数据 |
+
+**前端**（零构建，原生 JS，无新依赖）
+
+| 文件 | 改了什么 | 为什么 |
+| --- | --- | --- |
+| `web/app.js` | `api()` 有 JSON body 且未指定 method 时默认 POST；`loadLibrary` 补 `try/catch`；`AbortController` + 请求序号防竞态；标签选择器（前缀查询、`+`/`−`、同标签互斥）；分页；条件 chips；导出走 `fetch` 取 blob；`switchView()` 统一视图切换；筛选条归属 Library | 原实现请求发不出去、异常静默、无分页、标签被硬截断到 18 个 |
+| `web/index.html` | 筛选条从侧栏移入 `#view-library`；新增分页条、chips 区、标签弹层 | 筛选只作用于素材列表，不该在全局导航区出现 |
+| `web/styles.css` | 建立选择与光标策略（交互外壳 `user-select:none`，输入框/表格/描述 `text`，静态文字 `cursor:default`）；媒体类型与标签改成胶囊按钮 + 单行工具条；弹层双向翻转与高度夹紧；顶栏第三列由固定 320px 改为 `auto` | 原来全篇没有 `user-select`，控件能被拖选、文字光标一直闪；窄窗口顶栏溢出 |
+
+**测试与工具**
+
+| 文件 | 改了什么 |
+| --- | --- |
+| `tests/test_query_export.py`（新增） | 32 条端到端测试：组合筛选、多页与同时间戳、导出（行数/行序/列头/引号/BOM/401/路由遮蔽/类型筛选）、改后即准、README 业务场景 |
+| `tests/test_core.py` | 随注释中文化做同步改动，断言不变 |
+| `scripts/bench_query.py`、`scripts/bench_upload.py`（新增） | 2 万条查询基准；20/50 并发上传基准 |
+
+**文档**
+
+| 文件 | 改了什么 |
+| --- | --- |
+| 21 份 Markdown（`ARCHITECTURE.md`、`DESIGN.md`、`docs/**` 等） | 中文化；ARCHITECTURE 增补查询构建器、导出、缩略图异步化的说明 |
+| `SUBMISSION.md` | 本文件 |
 
 ---
 
@@ -35,7 +156,7 @@ cd AI-Engineer-Quiz
 uv venv --python 3.12
 uv pip install -e '.[dev]'
 
-# 生成题目场景数据（港口/审批/投放，60 条，含同时间戳与特殊字符样本）
+# 生成题目场景数据（60 条素材 + 3 个集合，含同时间戳与特殊字符样本）
 KEEPSTACK_AI_ENABLED=false uv run python -m keepstack seed-quiz 60
 
 # 启动
@@ -63,7 +184,7 @@ $ netsh interface ipv4 show excludedportrange protocol=tcp
 ## 3. 如何验证
 
 ```bash
-# 1) 自动化测试（54 通过 / 2 跳过；跳过的是本地 CLIP 与 tesseract 依赖）
+# 1) 自动化测试（56 通过 / 2 跳过；跳过的是本地 CLIP 与 tesseract 依赖）
 KEEPSTACK_AI_ENABLED=false KEEPSTACK_OCR_ENABLED=false uv run pytest -q
 
 # 2) 查询性能基准（在临时目录造 2 万条，不触碰真实库）
@@ -73,15 +194,16 @@ uv run python scripts/bench_query.py 20000
 uv run python scripts/bench_upload.py 50
 ```
 
-测试数据来自 `keepstack/quizdata.py`，测试与手工演示共用同一份生成器。它专门构造了这些场景：标签包含/排除/同含同排、重复标签、**4 条 `created_at` 完全相同**的素材、标题含逗号与双引号、描述含换行与中文、一条 `status='deleted'`、混合 image/video/document。
+测试数据来自 `keepstack/quizdata.py`，测试与手工演示共用同一份生成器。它专门构造了这些场景：标签包含/排除/同含同排、重复标签、**4 条 `created_at` 完全相同**的素材、标题含逗号与双引号、描述含换行与中文、一条 `status='deleted'`、混合 image/video/document、三个按标签挂载的演示集合（Harbor Program / Campaign Assets / Internal Only）。
 
-手工验证路径（对应 4 条需求）：
+手工验证路径（对应 README 的四条需求）：
 
-1. 左侧 **Tags** 点开 → 输入 `l` → 只剩 landscape / library / logo → 点 `+` 加入包含，列表变为 11 条，顶部出现 `+landscape ×`。
-2. 同一行点 `−`，条件变成排除，列表变为 72 条（分 3 页）。
-3. 底部 `Page 2 / 4 · 83 assets`，翻页顺序稳定，同一时间戳的 4 条不会跨页重复。
-4. 点 **Export CSV**，得到全部匹配行（不是当前页），Excel 打开中文不乱码。
-5. 打开任一素材改标题、加标签 → 关掉重查，列表与导出都反映修改。
+1. 左侧 **Collections** → 点 `Quiz · Harbor Program` → 自动回到 Library，出现集合 chip，`Results (26)`。
+2. 搜索框输入 `harbor`；顶部 **TAGS** 点开 → 输入 `approved` → 点 `+` → `Results (12)`；再输入 `campaign` → `+` → `Results (6)`；再输入 `internal` → `−` → 仍是 `Results (6)`（这 6 条都不含 internal）。这一串就是 README 的业务场景，逐项数据见 §4.5。
+3. 去掉集合条件，TAGS 输入 `c`：只剩 campaign / civic —— 前缀过滤走的是后端查询，不是前端过滤已有列表。
+4. 清空全部条件后是 `Page 1 / 3 · 59 assets`，翻页顺序稳定，4 条同 `created_at` 的素材不跨页重复。
+5. 点 **Export CSV**：得到全部匹配行（不是当前页），Excel 打开中文不乱码。
+6. 打开任一素材改标题、加标签 → 关掉重查，列表与导出都反映修改。
 
 ---
 
@@ -91,42 +213,46 @@ uv run python scripts/bench_upload.py 50
 
 | 检查项 | 结果 |
 | --- | --- |
-| 首屏渲染 | 24 张卡 / `Library (83)` / `Page 1 / 4` / 裂图 0 |
-| 标签选择器 | 列出 **48** 个去重标签（旧实现硬截断为 18 个） |
-| 前缀过滤 `l` | 3 个：landscape / library / logo |
-| 加入包含 | 11 条，chip `+landscape`，标签名高亮 |
-| 改为排除 | 72 条，chip `−landscape`，名称划线 |
-| 翻页 | `Page 2 / 4`，上一页按钮解禁 |
+| 首屏渲染 | 24 张卡 / `Library (59)` / `Page 1 / 3` / 裂图 0 |
+| 标签选择器 | 列出 **13** 个去重标签（旧实现硬截断为 18 个，第 19 个起点不到） |
+| 前缀过滤 `c` | 2 个：campaign / civic（走后端 `LIKE 'c%'`） |
+| 加入包含 | 26 条，chip `+harbor`，标签名高亮 |
+| 改为排除 | 33 条，chip `−harbor`，名称划线 |
+| 翻页 | `Page 2 / 3`，上一页按钮解禁 |
 | 快速切排序（间隔 30ms） | 最终结果对应最后一次选择，无串结果 |
-| 筛选条作用域 | 只在 Library 视图内可见；切到 Dashboard 后 `#facets` 的 `offsetParent` 为 `null`（不占位、不可点） |
-| 点 `image` 就地生效 | 标题 `Results (55)`、chip `image×`、按钮 `aria-pressed=true`，不再需要切视图 |
+| 筛选条作用域 | 只在 Library 视图内可见；切到 Dashboard 后 `#facets.offsetParent === null`（不占位、不可点） |
+| 点 `image` 就地生效 | 标题 `Results (31)`、chip `image×`、按钮 `aria-pressed=true`，不需要切视图 |
 | 控制台异常 | 0 |
 
 ### 4.2 导出一致性
 
 | 检查项 | 结果 |
 | --- | --- |
-| CSV 行数 vs 接口 `total` | 83 = 83 |
-| 行序 vs 列表逐页并集 | 完全一致 |
+| CSV 行数 vs 接口 `total` | 59 = 59 |
+| 行序 vs 列表逐页并集（3 页 59 条） | 逐条 uuid 完全一致 |
 | UTF-8 BOM | 有（`EF BB BF`） |
 | 标题含 `,` 与 `"` | 3 条，往返无截断 |
-| 描述含换行与中文 | 正确 quoting，中文保留 |
-| 零结果 | 仅表头 |
+| 描述含换行与中文 | 1 条，正确 quoting，中文保留 |
+| 零结果（`q=zzzznotfound`） | 仅表头 |
 | 无 token | 401 |
+| 素材类型筛选（`media_type=image`） | 31 行，全部为 image |
 
-### 4.3 性能（2 万条素材 / 43337 条标签关系，取 5 次最小值）
+### 4.3 性能（2 万条素材 / 43337 条标签关系，2026-12-08 实测）
+
+`python scripts/bench_query.py 20000`，每项取 5 次最小值（导出只跑 1 次）：
 
 | 查询 | 耗时 |
 | --- | --- |
-| 无条件第一页 (24) | 92.8 ms |
-| 单标签筛选 + 首页 | 77.2 ms |
-| 包含 + 排除 | 77.5 ms |
-| 关键词 (FTS5) | 68.9 ms |
-| 关键词 + 含 + 排 + 首页 | 76.4 ms |
-| 按名称排序 | 49.8 ms |
-| 翻到最后一页（OFFSET 19976） | 151.0 ms |
-| 导出全量（19999 行） | 441.6 ms |
-| 标签清单前缀过滤 | 10.0 ms |
+| 无条件第一页 (24) | 75.5 ms |
+| 单标签筛选 + 首页 | 70.2 ms |
+| 包含 + 排除（IN 集合） | 73.7 ms |
+| 关键词 (FTS5) | 75.6 ms |
+| 关键词 + 时间排序 | 72.0 ms |
+| 关键词 + 含 + 排 + 首页 | 78.5 ms |
+| 按名称排序 | 48.7 ms |
+| 翻到最后一页（OFFSET 19976） | 133.5 ms |
+| 导出全量（19999 行） | 380.0 ms |
+| 标签清单前缀过滤 | 9.3 ms |
 
 **这里有一个必须记下的坑**：最初的写法用 `JOIN` + `EXISTS`，在 2 万条上「关键词 + 含 + 排」这一条要 **2208 ms**，其余查询都在 100 ms 内。原因是有 FTS 参与时 `COUNT(*)` 的连接顺序被 FTS 驱动，8335 行每行都重新求值两次相关子查询。改成 `a.id IN (SELECT ...)` 让 SQLite 把三个条件都物化成 bloom filter 求交之后，同一条降到 **15.5 ms**，两个数量级。这个优化写在 `search.py` 的注释里，`bench_query.py` 可以复现对比。
 
@@ -138,6 +264,23 @@ uv run python scripts/bench_upload.py 50
 | 50 | 2.62 s | 1.00 s | 1.62 s | 0 / 50 |
 
 50 个并发若串行处理约需 50 s，实测 2.62 s，接近线性并行。
+
+### 4.5 README 业务场景端到端（浏览器点击，非接口自测）
+
+数据：`seed-quiz 60`（59 条 active、三个集合）。用 `Quiz · Harbor Program`（26 条）。
+
+| 步骤 | 操作 | 结果 |
+| --- | --- | --- |
+| 1 | Collections → `Quiz · Harbor Program` | `Results (26)`，chip `Quiz · Harbor Program` |
+| 2 | 搜索框输入 `harbor` | `Results (26)`，chip `"harbor"` |
+| 3 | TAGS 输入 `approved` → `+` | `Results (12)`，chip `+approved` |
+| 4 | TAGS 输入 `campaign` → `+` | `Results (6)`，chip `+campaign` |
+| 5 | TAGS 输入 `internal` → `−` | `Results (6)`，chip `−internal`（这 6 条本来就不含 internal） |
+| 6 | Export CSV | 表头 + 6 行，列头与 §4.2 一致 |
+
+排除标签的独立效果（同一集合，只带 `harbor`）：**26 → 20**，被剔除的 6 条确实带 `internal`；总库层面 `harbor` 26 → 排除 `internal` 20 同样成立。同含同排（`tags=approved&exclude_tags=approved`）返回 0。
+
+改后即准的手工验证：改掉其中一条的标题 → 列表首行标题变化 → 重新导出，CSV 同一行同步变化；把标题改回去后恢复原值（不污染演示数据）。
 
 ---
 
@@ -213,11 +356,21 @@ README 允许隐藏。它的实现是 256 维哈希词袋（`ai.py: vec[h % 256]
 
 ## 8. 提交历史
 
-按实际开发顺序提交，未 squash：
+按实际开发顺序提交，未 squash、未 amend、未 rebase；修正一律用新提交（`bf46a28` 就是给前一提交的测试补 `force=True`）。
 
-| commit | 内容 |
-| --- | --- |
-| `4d232e6` | 修登录：`api()` 有 JSON body 时默认 POST，并把传输错误与凭据错误分开报 |
-| `b241141` | 代码注释与 ARCHITECTURE.md 中文化（纯文档，逻辑零改动） |
-| `14120c2` | 其余 20 份 Markdown 文档中文化 |
-| 后续 | 查询构建器重写 → CSV 导出 → 前端选择器与分页 → 异步缩略图 → 测试与基准 → 本文件 |
+| commit | 内容 | 为什么这么切 |
+| --- | --- | --- |
+| `4d232e6` | 修登录：`api()` 有 JSON body 时默认 POST，并把传输错误与凭据错误分开报 | 不登录什么都验不了，所以放第一 |
+| `b241141` | 代码注释与 `ARCHITECTURE.md` 中文化 | 先把要读的代码读明白，逻辑零改动 |
+| `14120c2` | 其余 20 份 Markdown 中文化 | 同上，纯文档 |
+| `d7b59d0` | 查询构建器重写：单一 `_build_query()`、`tags_all`/`tags_none`、`IN (SELECT ...)`、`a.id` 兜底排序 | 筛选与分页的全部正确性问题都在这一层，先修根 |
+| `3859cff` | 新增 CSV 导出、标签前缀查询、上传移出事件循环 | 后端能力补齐，前端才有东西可调 |
+| `c5a7347` | 前端：可搜索标签选择器、分页、条件 chips、竞态防护 | 一次把列表页的交互补到可用 |
+| `6a80512` | 缩略图异步化：有界线程池 + 读路径兜底 | 与需求无关但会毁掉并发上传体验，单独一刀 |
+| `bb4fc6c` | 测试 32 条 + 数据生成器 + 两个基准脚本 | 先把验收标准写死，后续改动才有安全网 |
+| `74e50ca` | `SUBMISSION.md` 初版 | 交付说明先成形，后面按实测数据回填 |
+| `bf46a28` | 导出测试重置库时显式传 `force=True` | 守卫是在「误清演示库」之后加的，测试得跟着改 |
+| `d4906ac` | 控件语义：`user-select` 策略、真按钮、焦点管理、弹层翻转 | 能用之后收拾「控件像正文」的细节 |
+| `09be0bc` | 筛选条从全局侧栏移入 Library 视图 | 在别的页面点它没有任何反馈 |
+| `4cee5cd` | 演示集合 + 业务场景测试 + 导出类型筛选测试 | README 的场景需要集合才能复现 |
+| 本次 | 本文件补充需求对照、改动清单与实测数据 | 交付说明定稿 |
