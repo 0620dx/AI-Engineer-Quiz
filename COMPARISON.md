@@ -1,86 +1,59 @@
-# How Keepstack compares
+# Keepstack 与竞品对比
 
-A two-column `Feature | Why` table can only assert that a tool is better. It
-names no competitor, shows no evidence, and structurally cannot admit a
-weakness, which is exactly why buyers distrust it. So this is a **capability
-matrix** instead: Keepstack next to seven leading systems, graded on the same 21
-capabilities, including the rows where Keepstack is only partial or still on the
-roadmap. It shows the gap rather than claiming it.
+一个「功能 | 为什么重要」的双列表格，本质上只能断言「我们更好」。它不点名任何竞品、不给证据，而且结构上根本没法承认弱点——这正是采购方不信任它的原因。所以这里改用**能力矩阵**：Keepstack 与七个主流系统并列，用同样的 21 项能力打分，包含 Keepstack 只是部分支持或仍在路线图上的行。它是展示差距，而不是宣称差距不存在。
 
-**How it was graded.** Every Keepstack cell was checked against the actual source
-code in this repository. Every competitor cell was graded against the
-citation-backed research in [`docs/research/`](docs/research/) and
-[`RESEARCH.md`](RESEARCH.md). The grades were then put through adversarial
-honesty and fairness auditors before being recorded here.
+**打分方法。** Keepstack 的每一格都对照本仓库的真实源码核过。竞品的每一格都对照 [`docs/research/`](docs/research/) 与 [`RESEARCH.md`](RESEARCH.md) 里带引用的调研打分。评分在落表之前还经过了一轮「是否夸大」与「是否公平」的对抗性审计。
 
-**Legend:** ✓ full   ◐ partial   $ paywalled (paid tier only)   ◔ roadmap / planned   ✗ none   · not stated in the research
+**图例：** ✓ 完整　◐ 部分　$ 需付费（仅付费档）　◔ 路线图 / 计划中　✗ 无　· 调研中未提及
 
-## The matrix
+## 矩阵
 
-| Capability | Why it matters | Keepstack | ResourceSpace | DSpace | Immich | Bynder | Adobe AEM | Preservica | Orange Logic |
+| 能力 | 为什么重要 | Keepstack | ResourceSpace | DSpace | Immich | Bynder | Adobe AEM | Preservica | Orange Logic |
 |---|---|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|
-| One-command install | Hard installs are the #1 reason OSS DAM projects stall | ✓ | ◐ | ✗ | ✓ | ✗ | ✗ | · | ✗ |
-| Free, no per-seat pricing | Per-seat / metered pricing is the loudest buyer complaint | ✓ | ✓ | ✓ | ✓ | ✗ | ✗ | ◐ | ✗ |
-| Self-host / data sovereignty | Agencies and archives often cannot use multi-tenant SaaS | ✓ | ✓ | ✓ | ✓ | ✗ | ✓ | ◐ | ◐ |
-| Open API / no lock-in | Full export and open formats protect data over decades | ✓ | ✓ | · | ✓ | · | · | · | · |
-| Dublin Core metadata | Baseline descriptive standard, mandatory for OAI-PMH | ✓ | ✓ | ✓ | ✗ | · | · | ✓ | · |
-| EXIF / IPTC / XMP extraction | Archival workflows depend on embedded metadata fidelity | ◐ | ✓ | ◐ | ◐ | ◐ | ✓ | · | · |
-| OAI-PMH harvesting | Lets aggregators (DPLA, Europeana) mirror the catalog | ✓ | ✓ | ✓ | ✗ | ✗ | · | ✓ | · |
-| IIIF Image API | Standard deep-zoom delivery from one master | ◐ | · | ✓ | ✗ | ✗ | · | ✓ | · |
-| Digital preservation (fixity) | Assets verifiably readable in 50+ years | ◐ | · | ◐ | ✗ | ✗ | · | ✓ | ✓ |
-| Content-addressable dedup | Stores identical content once; integrity by hash | ✓ | · | · | ✓ | ◐ | · | · | · |
-| AI auto-tagging | Closes the gap when humans upload without tagging | ✓ | ✓ | ✗ | ✓ | $ | ✓ | · | ✓ |
-| Semantic / NL search | Finds assets nobody tagged | ✓ | ◐ | ◔ | ✓ | $ | ✓ | · | ✓ |
-| Faceted + full-text search | Precise drill-down retrieval, the moment of truth | ✓ | ✓ | ◐ | ◐ | ✓ | ✓ | · | ✓ |
-| OCR / text-in-image | Makes scanned documents findable | ◔ | ✓ | · | · | $ | ✓ | · | · |
-| Asset versioning | Change history plus revert / audit | ✓ | ✓ | ✓ | ✗ | ✓ | · | · | · |
-| Role-based access control | Per-role permissions are governance table stakes | ✓ | ✓ | ✓ | ◐ | ✓ | ✓ | · | ✓ |
-| Audit log / chain of custody | Regulated buyers require a who-did-what trail | ✓ | · | · | · | · | · | ✓ | ✓ |
-| Controlled / expiring shares | Distribute approved assets without losing control | ✓ | · | · | ◐ | ✓ | · | ◐ | · |
-| Records retention / legal hold | Government records carry mandated retention rules | ◐ | · | · | ✗ | · | · | ✓ | ◐ |
-| Accessibility (alt-text + VPAT) | A 508/WCAG VPAT is a hard procurement gate | ◐ | · | ✗ | · | ✗ | ✓ | ✓ | ✓ |
-| SSO (SAML/OIDC) / SCIM | Enterprise identity integration | ◔ | · | · | ◐ | ✓ | ✓ | ✓ | ✓ |
+| 一条命令安装 | 安装困难是开源 DAM 项目停滞的第一原因 | ✓ | ◐ | ✗ | ✓ | ✗ | ✗ | · | ✗ |
+| 免费、不按人收费 | 按人 / 按量计费是买家抱怨最多的一条 | ✓ | ✓ | ✓ | ✓ | ✗ | ✗ | ◐ | ✗ |
+| 可自托管 / 数据主权 | 政府机构与档案馆常常不能用多租户 SaaS | ✓ | ✓ | ✓ | ✓ | ✗ | ✓ | ◐ | ◐ |
+| 开放 API / 不锁定 | 完整导出与开放格式才能让数据活过几十年 | ✓ | ✓ | · | ✓ | · | · | · | · |
+| Dublin Core 元数据 | 最基础的描述性标准，OAI-PMH 的必备前提 | ✓ | ✓ | ✓ | ✗ | · | · | ✓ | · |
+| EXIF / IPTC / XMP 抽取 | 档案工作流依赖内嵌元数据的保真度 | ◐ | ✓ | ◐ | ◐ | ◐ | ✓ | · | · |
+| OAI-PMH 收割 | 让聚合方（DPLA、Europeana）镜像你的目录 | ✓ | ✓ | ✓ | ✗ | ✗ | · | ✓ | · |
+| IIIF Image API | 从单一母版做标准化的深缩放分发 | ◐ | · | ✓ | ✗ | ✗ | · | ✓ | · |
+| 数字保存（完整性） | 素材在 50 年后仍可验证地读出 | ◐ | · | ◐ | ✗ | ✗ | · | ✓ | ✓ |
+| 内容寻址去重 | 相同内容只存一份；以哈希保证完整性 | ✓ | · | · | ✓ | ◐ | · | · | · |
+| AI 自动打标 | 补上「人上传但不打标」造成的缺口 | ✓ | ✓ | ✗ | ✓ | $ | ✓ | · | ✓ |
+| 语义 / 自然语言检索 | 能找出没人打过标的素材 | ✓ | ◐ | ◔ | ✓ | $ | ✓ | · | ✓ |
+| 分面 + 全文检索 | 精确定位式检索，真正的关键时刻 | ✓ | ✓ | ◐ | ◐ | ✓ | ✓ | · | ✓ |
+| OCR / 图片内文字 | 让扫描件可被找到 | ◔ | ✓ | · | · | $ | ✓ | · | · |
+| 素材版本管理 | 变更历史加回滚 / 审计 | ✓ | ✓ | ✓ | ✗ | ✓ | · | · | · |
+| 基于角色的访问控制 | 按角色授权是治理的最低门槛 | ✓ | ✓ | ✓ | ◐ | ✓ | ✓ | · | ✓ |
+| 审计日志 / 监管链 | 受监管客户要求「谁在何时做了什么」 | ✓ | · | · | · | · | · | ✓ | ✓ |
+| 受控 / 限期分享 | 分发已审素材而不失控 | ✓ | · | · | ◐ | ✓ | · | ◐ | · |
+| 记录保管期限 / 法律保留 | 政府记录带法定保管要求 | ◐ | · | · | ✗ | · | · | ✓ | ◐ |
+| 无障碍（替代文本 + VPAT） | 508/WCAG 的 VPAT 是采购硬门槛 | ◐ | · | ✗ | · | ✗ | ✓ | ✓ | ✓ |
+| SSO（SAML/OIDC）/ SCIM | 企业身份集成 | ◔ | · | · | ◐ | ✓ | ✓ | ✓ | ✓ |
 
-"Not stated" (·) means the research did not establish the capability either
-way. It is not the same as "none".
+「未提及」（·）表示调研没有确认有或没有，与「没有」不是一回事。
 
-## Where Keepstack wins, and why
+## Keepstack 赢在哪，为什么
 
-No other column is `full` across all of free, self-hostable, standards-native
-(Dublin Core + OAI-PMH), and governance (versioning + RBAC + audit + expiring
-shares + open API). The standards-rich tools are not free-and-easy and have no
-AI; the AI photo libraries have no standards; the commercial leaders are not
-free or self-hostable. Keepstack is the only one holding all four corners at once.
+在「免费、可自托管、标准原生（Dublin Core + OAI-PMH）、治理（版本 + RBAC + 审计 + 限期分享 + 开放 API）」这四项上全为 `完整` 的，没有第二列。标准丰富的工具不免费也不好装，还没有 AI；AI 图库没有任何标准；商业头部既不免费也不能自托管。Keepstack 是唯一同时占住这四个角的。
 
-| Where Keepstack leads | How it does it | Why that beats the field |
+| Keepstack 领先的地方 | 怎么做到的 | 为什么这比同行强 |
 |---|---|---|
-| Install and operate | One `pip install` or `docker compose up`, four runtime deps, SQLite, no build step | The heritage tools (DSpace 6 to 8 GB RAM, Archivematica, CollectiveAccess) are the hardest part of adopting them |
-| Cost model | MIT, no seats, no metering, no overage outage | Every commercial column is quote-only, per-seat, or credit-metered, the loudest complaint in the market |
-| Standards in the core | Dublin Core, EXIF/IPTC/XMP, OAI-PMH, IIIF shipped, not a paid edition | Commercial DAMs gate these as museum-only add-ons; the photo libraries have none |
-| Integrity and dedup | Content-addressable SHA-256 with a one-click repository fixity check | A free, verifiable integrity story most columns do not state at all |
-| Governance | Four-role RBAC, audit log on every change, expiring/limited share links, full REST API | The capabilities incumbents reserve for their top paid tier |
+| 安装与运维 | 一次 `pip install` 或 `docker compose up`，四个运行时依赖，SQLite，无构建步骤 | 遗产类工具（DSpace 要 6 到 8 GB 内存、Archivematica、CollectiveAccess）本身就是采纳过程中最难的一环 |
+| 成本模型 | MIT，无席位、无计量、无超量停机 | 每一列商业产品都是询价、按席位或按额度计费，这是市场上呼声最高的抱怨 |
+| 标准在核心里 | Dublin Core、EXIF/IPTC/XMP、OAI-PMH、IIIF 随附，不是付费版 | 商业 DAM 把这些当作「博物馆专用」加购项；AI 图库一个都没有 |
+| 完整性与去重 | 内容寻址的 SHA-256，加一键全库完整性校验 | 一个免费、可验证的完整性说法，多数列根本没提 |
+| 治理 | 四级 RBAC、每次变更写审计、限期与限次分享链接、完整 REST API | 这些能力现有厂商只放在最贵的付费档里 |
 
-## Where Keepstack honestly trails today
+## Keepstack 今天诚实地落后在哪
 
-The matrix marks these `partial`, `roadmap`, or `none` on purpose:
+矩阵里这些格标为 `部分`、`路线图` 或 `无`，是有意为之：
 
-- **AI needs one optional install to be at its best.** With
-  `pip install onnxruntime`, Keepstack runs a local CLIP model on-device:
-  real semantic search over image content, visual similarity, and zero-shot
-  auto-tagging, with no API keys. The minimal four-dependency install falls
-  back to lexical embeddings and colour heuristics. Adobe (Sensei/Firefly)
-  and Bynder still lead on captioning breadth and trained taxonomies.
-- **Preservation is fixity, not format migration.** Keepstack verifies integrity
-  but does not yet do OAIS active format migration. Preservica and Orange
-  Logic are purpose-built for that.
-- **Accessibility has no published VPAT yet.** Alt-text is first-class and
-  AI-suggested, but a formal 508/WCAG conformance report is on the roadmap.
-  Adobe, Preservica, and Orange Logic publish one.
-- **No OCR, no SSO/SCIM yet.** Both are on the roadmap. Enterprise columns
-  ship them today.
-- **IIIF and embedded-metadata depth are basic.** IIIF is level-1 images only;
-  XMP is stored but not fully parsed.
+- **AI 要发挥最好水平需要一次可选安装。** 执行 `pip install onnxruntime` 后，Keepstack 在本机跑一个 CLIP 模型：对图像内容做真正的语义检索、视觉相似、以及零样本自动打标，不需要 API key。最小化的四依赖安装则退回词法向量与颜色启发式。Adobe（Sensei/Firefly）与 Bynder 在描述广度与训练好的分类体系上仍然领先。
+- **保存只做到完整性，没做格式迁移。** Keepstack 能验证完整性，但尚未做 OAIS 式的主动格式迁移。Preservica 与 Orange Logic 就是专门为此而生的。
+- **无障碍目前没有公开 VPAT。** 替代文本是一等字段且可由 AI 建议，但正式的 508/WCAG 合规报告还在路线图上。Adobe、Preservica、Orange Logic 都有公开报告。
+- **还没有 OCR，也没有 SSO/SCIM。** 两者都在路线图上。企业级的那几列今天就有。
+- **IIIF 与内嵌元数据的深度都还基础。** IIIF 只做到 level-1 图像；XMP 只是存下来，没有完全解析。
 
-These are the right gaps for a young project to have: the foundation, the
-standards, and the governance are in place, and the items above are additive
-rather than architectural. See the roadmap in [README.md](README.md).
+对一个年轻项目来说，这些是「该有的缺口」：底座、标准、治理都已就位，上面这些都是增量补齐，而不是要重做架构。路线图见 [README.md](README.md)。

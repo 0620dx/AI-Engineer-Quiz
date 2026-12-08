@@ -1,59 +1,31 @@
-# Devlog
+# 开发笔记
 
-Build notes in the order the work happened, kept for anyone who wants the
-reasoning rather than just the result. Keepstack was built in a focused sprint, so
-the entries are phases of that sprint rather than calendar days. Newest last.
+按工作发生的顺序记录构建笔记，留给想看「为什么」而不只看「结果」的人。Keepstack 是在一段集中的冲刺里搭起来的，所以这里的条目是冲刺的阶段，而不是日历上的某一天。最新的在最后。
 
-## Phase 1: research before code
+## 阶段一：先调研，再写代码
 
-Started with research, before any code. Surveyed the twenty DAM systems that
-matter most for government and institutional buyers, split them into the two
-camps (standards-rich heritage tools and AI-rich photo libraries), and looked
-for the empty intersection. The full study is in [RESEARCH.md](RESEARCH.md). The
-decision that came out of it: the opportunity lived in the empty gap where
-standards, AI, and easy self-hosting all meet.
+从调研开始，一行代码都没写。调研了对政府与机构采购方最重要的二十个 DAM 系统，把它们分成两个阵营（标准丰富的遗产类工具、AI 丰富的图库），然后去找那个空集。完整研究在 [RESEARCH.md](RESEARCH.md)。由此得出的判断是：机会就在「标准、AI、易自托管」三者交汇的那片空白里。
 
-## Phase 2: the shape of the thing
+## 阶段二：先定形状
 
-Turned the market gaps into ranked design goals (install-ease first, then free,
-then standards, then optional AI, then governance). Chose the stack to serve
-those goals rather than personal preference: SQLite so there is no database
-server, content-addressable storage so dedup and fixity are one mechanism, a
-zero-build frontend so self-hosting stays single-language. Each of these became
-a decision record in [docs/decisions/](docs/decisions/).
+把市场缺口转成有优先级的设计目标（先易安装，再免费，再标准，再可选 AI，再治理）。选技术栈是为了服务这些目标，而不是个人偏好：用 SQLite 就不需要数据库服务器；内容寻址存储让去重与完整性校验成为同一个机制；零构建前端让自托管保持单一语言。每一项都写成了 [docs/decisions/](docs/decisions/) 里的一份决策记录。
 
-## Phase 3: foundation up
+## 阶段三：自底向上打地基
 
-Built bottom-up so each layer could be tested before the next leaned on it:
-schema and config, then the content-addressable blob store, then metadata
-extraction and thumbnails, then auth and the audit log. Writing storage before
-ingest meant the dedup-and-fixity behavior was provable in isolation.
+自底向上建，这样每一层都能在下一层依赖它之前先被测过：先是表结构与配置，然后是内容寻址的 blob 存储，再是元数据抽取与缩略图，最后是认证与审计日志。先写存储再写入库流程，意味着「去重 + 完整性」这套行为可以被单独证明。
 
-## Phase 4: the pipeline and search
+## 阶段四：流水线与检索
 
-Wired the ingest pipeline (store, dedup, extract, thumbnail, enrich, index) and
-the three search modes (full-text, faceted, semantic). The insight that saved
-work: embed each asset once at ingest, then vary only the query. The same
-embeddings power semantic search and "more like this".
+把入库流水线串起来（存储、去重、抽取、缩略图、增强、索引），再接上三种检索模式（全文、分面、语义）。省工作量的那个洞察是：每个素材只在入库时算一次向量，之后只改变查询。同一批向量同时驱动语义检索和「相似素材」。
 
-## Phase 5: standards and the API
+## 阶段五：标准与 API
 
-Implemented Dublin Core, OAI-PMH, and IIIF from their specifications on the
-standard library, then the FastAPI routes over everything, then the two-tone
-web client. Kept the standards in the core so they are exercised by the same
-tests as the rest, rather than rotting as an unused side feature.
+按规范在标准库上实现了 Dublin Core、OAI-PMH 与 IIIF，然后在之上铺 FastAPI 路由，最后是双色调 Web 客户端。把标准留在核心里，是为了让它们和其余部分跑同一套测试，而不是慢慢烂成一个没人用的边角功能。
 
-## Phase 6: prove it, then be honest about it
+## 阶段六：先证明它，再对它诚实
 
-Wrote the test suite, seeded synthetic demo data, and captured real screenshots
-of the running app. Then graded Keepstack against seven competitors in
-[COMPARISON.md](COMPARISON.md), with the grading checked against the actual
-source so nothing on the roadmap got sold as shipped. The audit downgraded the
-AI cells from "full" to "partial" (heuristic without a key), which is the
-honest result and the more credible one.
+写了测试套件、生成了合成演示数据、拍了运行中应用的真实截图。然后在 [COMPARISON.md](COMPARISON.md) 里把 Keepstack 与七个竞品逐项打分，打分过程对照真实源码核过，确保路线图上的东西没被当成已交付。那轮审计把 AI 相关的格从「完整」下调到「部分」（无 key 时是启发式的）——这才是诚实、也更可信的结果。
 
-## What I would do next
+## 接下来我会做什么
 
-The gaps the comparison surfaced are the roadmap: a local vision model so AI
-tagging is real with no key, OAIS format migration, a published accessibility
-conformance report, OCR, and SSO. See [ROADMAP.md](ROADMAP.md).
+对比暴露出来的缺口就是路线图：一个本地视觉模型让 AI 打标在无 key 时也成立、OAIS 格式迁移、公开的无障碍合规报告、OCR，以及 SSO。见 [ROADMAP.md](ROADMAP.md)。

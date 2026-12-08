@@ -1,65 +1,31 @@
-# Security
+# 安全说明
 
-Keepstack is a young project. This document is an honest description of its current
-security posture, so you can deploy it with the right expectations rather than
-assumptions.
+Keepstack 是个年轻项目。本文诚实描述它当前的安全状况，好让你带着正确预期部署，而不是靠猜。
 
-## The authentication model
+## 认证模型
 
-- **Passwords** are hashed with scrypt (`hashlib.scrypt`, from the standard
-  library) with a per-user random salt. Plaintext passwords are never stored.
-- **Sessions are stateless.** A successful login returns a token that is a
-  base64url payload (user id, role, expiry) signed with HMAC-SHA256 using a
-  server secret, a minimal JWT-style scheme built on the standard library. There
-  is no session store to compromise, and tampering invalidates the signature.
-- **The server secret** comes from `KEEPSTACK_SECRET_KEY`. If you do not set one, a
-  random secret is generated and persisted so tokens survive a restart in
-  development. **Set an explicit, long, random `KEEPSTACK_SECRET_KEY` in
-  production.** Rotating it invalidates all existing tokens.
+- **口令**用 scrypt（标准库里的 `hashlib.scrypt`）加每个用户独立的随机盐做哈希。明文口令永不落库。
+- **会话是无状态的。** 登录成功返回一个令牌，内容是 base64url 编码的载荷（用户 id、角色、过期时间），用服务端密钥做 HMAC-SHA256 签名，是一套基于标准库的最简 JWT 式方案。没有会话存储可以被攻破，篡改会让签名失效。
+- **服务端密钥**来自 `KEEPSTACK_SECRET_KEY`。如果你不设置，系统会生成一个随机密钥并持久化，好让开发环境重启后令牌仍然有效。**生产环境必须显式设置一个够长、随机的 `KEEPSTACK_SECRET_KEY`。** 轮换它会让所有已发出的令牌失效。
 
-## Access control
+## 访问控制
 
-Four roles (viewer, contributor, editor, admin) are enforced on the server for
-every mutating route, not just hidden in the UI. The role hierarchy lives in
-`auth.py` and is applied through a `require_role` dependency in `app.py`. Every
-state change is written to the audit log with the acting user and client IP.
+四个角色（viewer、contributor、editor、admin）对每个写操作路由都在服务端强制校验，不只是在前端藏起来。角色层级定义在 `auth.py`，通过 `app.py` 里的 `require_role` 依赖注入生效。每一次状态变更都会连同操作者与客户端 IP 写入审计日志。
 
-## Share links
+## 分享链接
 
-Public share links are unguessable tokens (`secrets.token_urlsafe`). Each link
-can carry an expiry, a maximum download count, and a view-only-versus-download
-permission, and can be revoked. A revoked or expired link returns an error and
-serves nothing.
+公开分享链接是不可猜测的令牌（`secrets.token_urlsafe`）。每条链接可带过期时间、最大下载次数、仅查看或可下载的权限，并且可以撤销。已撤销或已过期的链接返回错误，不提供任何内容。
 
-## What is not hardened yet
+## 尚未加固的部分
 
-Deploy behind a reverse proxy with TLS, and be aware of the current limits:
+请部署在带 TLS 的反向代理之后，并注意当前的限制：
 
-- Login is rate limited on two axes: after `KEEPSTACK_LOGIN_MAX_ATTEMPTS`
-  failures (default 5) for one username and IP, and after
-  `KEEPSTACK_LOGIN_MAX_ATTEMPTS_PER_IP` failures (default 20) from one IP across
-  any usernames, further attempts return 429 with a `Retry-After` header for
-  `KEEPSTACK_LOGIN_LOCKOUT_SECONDS` (default 300), and lockouts are audit-logged.
-  The client IP is the direct peer address; `X-Forwarded-For` is trusted only
-  when the peer is listed in `KEEPSTACK_TRUSTED_PROXIES` (comma-separated IPs or
-  CIDRs), so a directly-connected client cannot spoof its address to dodge the
-  limit. Set `KEEPSTACK_TRUSTED_PROXIES` when you run behind a reverse proxy.
-  The counter is in-memory (and thread-safe within one process); for a
-  multi-process deployment put a shared limiter in front as well. Share
-  endpoints are not yet rate limited.
-- Authentication is constant-time with respect to whether a username exists (the
-  absent-user path still runs a scrypt hash), so response timing does not leak
-  which usernames are valid.
-- The default bootstrap admin is `admin` / `admin`. Change
-  `KEEPSTACK_ADMIN_PASSWORD` before first run, or change the password immediately.
-- Uploaded files are stored and served as-is. If you accept untrusted uploads,
-  serve downloads from a separate origin and set a strict `Content-Security-Policy`
-  at your proxy.
-- There is no SSO, MFA, or account lockout yet. These are on the
-  [roadmap](ROADMAP.md).
+- 登录限流有两条轴：同一用户名加同一 IP 失败达到 `KEEPSTACK_LOGIN_MAX_ATTEMPTS` 次（默认 5），或同一 IP 对不同用户名累计失败达到 `KEEPSTACK_LOGIN_MAX_ATTEMPTS_PER_IP` 次（默认 20），之后的尝试返回 429，并带 `Retry-After` 头，时长由 `KEEPSTACK_LOGIN_LOCKOUT_SECONDS`（默认 300 秒）决定，锁定事件同样写审计日志。客户端 IP 取直连对端地址；只有当对端列在 `KEEPSTACK_TRUSTED_PROXIES`（逗号分隔的 IP 或 CIDR）里时才信任 `X-Forwarded-For`，所以直连客户端无法伪造地址绕过限流。跑在反向代理后面时请设置 `KEEPSTACK_TRUSTED_PROXIES`。计数器在内存中（单进程内线程安全）；多进程部署时还需要在前面加一层共享限流器。分享相关端点目前未做限流。
+- 认证流程对「用户名是否存在」是常量时间的（用户不存在的分支同样会跑一次 scrypt 哈希），所以响应耗时不会泄露哪些用户名有效。
+- 默认初始化管理员是 `admin` / `admin`。请在首次启动前改 `KEEPSTACK_ADMIN_PASSWORD`，或者启动后立刻改密码。
+- 上传的文件按原样存储与下发。如果你接受不受信任的上传，请把下载走独立源站，并在代理层设置严格的 `Content-Security-Policy`。
+- 目前没有 SSO、MFA 或账号锁定。这些都在[路线图](ROADMAP.md)上。
 
-## Reporting a vulnerability
+## 报告漏洞
 
-Please open a private security advisory on the repository rather than a public
-issue, or contact the maintainer directly. A clear description and a reproduction
-are enough to get started; there is no bounty program.
+请在仓库上开一个私密的安全通告（security advisory），而不是公开 issue，也可以直接联系维护者。一份清晰的描述加上可复现步骤就够了；本项目没有赏金计划。

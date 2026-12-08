@@ -1,34 +1,17 @@
-# ADR-0005: Open standards as core, not an add-on
+# ADR-0005：开放标准作为核心，而非插件
 
-**Status:** accepted
+**状态：** 已采纳
 
-## Context
+## 背景
 
-The research showed that open metadata standards (Dublin Core, OAI-PMH, IIIF,
-and the archival stack) are treated as premium add-ons or museum-only editions
-by the commercial DAMs, and are missing entirely from the AI photo libraries.
-Yet these standards are the single biggest reason museums, libraries, and
-archives pay incumbent prices. They are also, individually, small to implement.
+调研显示，开放的元数据标准（Dublin Core、OAI-PMH、IIIF，以及整套档案类标准栈）在商业 DAM 那里被当作高级加购项或「博物馆专用版」，在 AI 图库里则完全缺失。而这些标准恰恰是博物馆、图书馆、档案馆愿意付现有厂商那个价钱的最大理由。并且，单独来看，它们实现起来的体量都不大。
 
-## Decision
+## 决策
 
-Ship the standards in the core product for every asset, not behind a flag or an
-edition: Dublin Core mapping, an OAI-PMH 2.0 harvesting endpoint, and an IIIF
-Image API endpoint. Implement them from the specifications on the standard
-library so they add no dependencies.
+把标准放进核心产品，对每个素材都生效，不藏在开关或版本之后：Dublin Core 映射、OAI-PMH 2.0 收割端点、IIIF Image API 端点。按规范在标准库上实现，因此不增加任何依赖。
 
-## Consequences
+## 后果
 
-**Good.** A free tool now speaks the language GLAM institutions require, which
-is the whole competitive thesis. Any aggregator can harvest the catalog over
-OAI-PMH, and any IIIF viewer can deep-zoom the images. Because the standards are
-core, they are exercised by the same tests and screenshots as everything else,
-so they do not rot as an unused side feature.
+**好处。** 一个免费工具现在会说 GLAM 机构要求的语言，这就是整个竞争命题。任何聚合方都能通过 OAI-PMH 收割目录，任何 IIIF 阅读器都能对图像做深缩放。因为标准在核心里，它们和其他部分跑同一套测试、同一批截图，所以不会烂成一个没人用的边角功能。
 
-**The cost.** Standards have depth, and the current implementations are the
-useful subset, not the full specifications: IIIF is Image API level 1 for images
-only, OAI-PMH covers the core verbs with `oai_dc`, and the heavier archival
-packaging (METS, PREMIS, EAD) is not built. Those are marked partial in
-[COMPARISON.md](../../COMPARISON.md) and tracked in [ROADMAP.md](../../ROADMAP.md).
-Shipping the high-value subset now beats shipping nothing while chasing
-completeness.
+**代价。** 标准是有深度的，当前实现只是有用的子集，不是完整规范：IIIF 只做到 Image API level 1 且仅限图像，OAI-PMH 只覆盖核心动词与 `oai_dc`，更重的档案打包（METS、PREMIS、EAD）尚未实现。这些在 [COMPARISON.md](../../COMPARISON.md) 里标为部分，并在 [ROADMAP.md](../../ROADMAP.md) 中跟踪。现在先交付高价值子集，胜过为了追完整性而什么都不交。

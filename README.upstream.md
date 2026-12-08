@@ -2,7 +2,7 @@
 
 # Keepstack
 
-**A free, open-source, AI-native digital asset management system, built to archival and government-grade standards.**
+**一个免费、开源、AI 原生的数字资产管理（DAM）系统，按档案与政府级标准构建。**
 
 [![CI](https://github.com/exekyute/keepstack/actions/workflows/ci.yml/badge.svg)](https://github.com/exekyute/keepstack/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -10,165 +10,142 @@
 ![Runtime deps](https://img.shields.io/badge/runtime%20deps-4-green)
 ![Status](https://img.shields.io/badge/status-v0.1.0-blueviolet)
 
-![A short screen recording of Keepstack ingesting assets and running a semantic search.](docs/screenshots/demo.gif)
+![Keepstack 入库素材并执行语义检索的简短录屏。](docs/screenshots/demo.gif)
 
 </div>
 
-Keepstack manages images, video, audio, and documents the way a national archive
-would want, and searches them the way a modern product would. It sits in a gap
-no open-source tool currently fills: the heritage and preservation systems have
-deep metadata standards but archaic interfaces and no AI, while the slick AI
-photo libraries have no archival standards at all. Keepstack has both, plus an
-install that takes one command.
+Keepstack 用「国家档案馆希望的方式」管理图像、视频、音频和文档，又用「现代产品的方式」把它们检索出来。它占据的是当前没有任何开源工具填补的空隙：遗产保护类系统有深厚的元数据标准，但界面古老、完全没有 AI；而做得漂亮的 AI 图库则完全没有档案标准。Keepstack 两者兼备，并且一条命令就能装完。
 
-## Start here
+## 从这里开始
 
-Pick your path. You do not need to read everything.
+按你的目的选一条路，不必通读全部。
 
-- **I want to run it.** Jump to the [Quickstart](#quickstart) below.
-- **I want the reasoning.** [DESIGN.md](DESIGN.md) covers the market, the gap,
-  and the decisions behind Keepstack.
-- **I want to understand the code.** [ARCHITECTURE.md](ARCHITECTURE.md) has
-  diagrams that render right here on GitHub.
-- **I am new to this domain.** Start with the [DAM-101 primer](docs/DAM-101.md).
+- **我只想把它跑起来。** 跳到下面的 [快速开始](#快速开始)。
+- **我想看设计思路。** [DESIGN.md](DESIGN.md) 讲市场、空隙，以及 Keepstack 背后的各项决策。
+- **我想读懂代码。** [ARCHITECTURE.md](ARCHITECTURE.md) 里有可直接在 GitHub 上渲染的图。
+- **我是这个领域的新手。** 先看 [DAM-101 入门](docs/DAM-101.md)。
 
-## The problem, in three sentences
+## 三句话说清问题
 
-The digital asset management market splits into two camps that never met.
-Standards-rich archival tools (DSpace, Archivematica, Preservica) have deep
-metadata and preservation but hard installs, dated interfaces, and no AI, while
-modern AI photo libraries (Immich, PhotoPrism) have great search and UX but no
-Dublin Core, no OAI-PMH, and no IIIF. Keepstack is built to occupy the empty
-intersection: archival standards, plus modern local AI, plus a clean interface,
-free and self-hostable in one command.
+数字资产管理市场分成两个从未交集的阵营。标准丰富的档案类工具（DSpace、Archivematica、Preservica）有深厚的元数据与保存能力，但安装困难、界面陈旧、没有 AI；而现代 AI 图库（Immich、PhotoPrism）有出色的检索与体验，却没有 Dublin Core、没有 OAI-PMH、也没有 IIIF。Keepstack 就建在那个空集上：档案标准 + 现代本地 AI + 干净界面，免费、可自托管、一条命令启动。
 
-The full study of the top 20 systems is in [RESEARCH.md](RESEARCH.md), and a
-head-to-head capability matrix (graded against the source, audited for
-overclaiming) is in [COMPARISON.md](COMPARISON.md).
+前 20 个系统的完整调研见 [RESEARCH.md](RESEARCH.md)，逐项能力对照矩阵（按源码打分、并做过夸大表述复核）见 [COMPARISON.md](COMPARISON.md)。
 
-## What it does
+## 能做什么
 
 <table>
 <tr><td valign="top" width="50%">
 
-**Ingest and storage**
-- Bulk drag-and-drop for images, video, audio, documents
-- Content-addressable storage: identical files stored once
-- SHA-256 fixity for verifiable integrity
-- Full version history per asset
+**入库与存储**
+- 图像、视频、音频、文档支持拖拽批量上传
+- 内容寻址存储：相同文件只存一份
+- SHA-256 完整性校验，可验证数据未被篡改
+- 每个素材保留完整版本历史
 
-**Metadata and standards**
-- EXIF, IPTC, and XMP extracted on upload
-- Dublin Core mapping for every asset
-- Alt-text as a first-class field, AI-suggested
-- Rights, license, credit, and retention fields
+**元数据与标准**
+- 上传时抽取 EXIF、IPTC、XMP
+- 每个素材都有 Dublin Core 映射
+- 替代文本（alt-text）作为一等字段，可由 AI 建议
+- 版权、许可、署名、保管期限字段
 
 </td><td valign="top" width="50%">
 
-**Search and discovery**
-- Full-text (SQLite FTS5), faceted, and semantic search
-- "More like this" via embeddings
-- Text inside images is searchable when Tesseract is installed
-- Hierarchical collections
+**检索与发现**
+- 全文检索（SQLite FTS5）、分面筛选、语义检索
+- 基于向量的「相似素材」
+- 装了 Tesseract 后，图片内的文字也可被检索
+- 层级化集合
 
-**Governance and sharing**
-- Four roles, audit log on every change
-- Expiring, download-limited public share links
-- One-click repository fixity check
+**治理与共享**
+- 四级角色，每次变更都写审计日志
+- 有期限、限次下载的公开分享链接
+- 一键全库完整性校验
 
-**Open endpoints (no lock-in)**
-- OAI-PMH 2.0 harvesting, IIIF Image API
-- A clean REST API for everything
+**开放端点（不锁定数据）**
+- OAI-PMH 2.0 收割、IIIF Image API
+- 所有资源都有干净的 REST API
 
 </td></tr>
 </table>
 
-## Quickstart
+## 快速开始
 
-Keepstack needs Python 3.10 or newer. Everything else (auth, tokens, standards
-endpoints) is standard library, so the runtime dependency list is four packages.
+Keepstack 需要 Python 3.10 或更高版本。其余部分（认证、令牌、标准端点）全部基于标准库，所以运行时依赖只有四个包。
 
 ```bash
 git clone https://github.com/exekyute/keepstack.git
 cd keepstack
 python -m pip install -r requirements.txt
-python -m keepstack seed      # optional: generate a synthetic demo catalog
-python -m keepstack           # start the server on http://localhost:8000
+python -m keepstack seed      # 可选：生成一份合成的演示目录
+python -m keepstack           # 在 http://localhost:8000 启动服务
 ```
 
-Then open http://localhost:8000 and sign in as **admin** / **admin**. Prefer
-containers? `docker compose up` does the same thing.
+然后打开 http://localhost:8000，用 **admin** / **admin** 登录。更想用容器？`docker compose up` 效果相同。
 
-## Screenshots
+> Windows 提示：如果 `8000` 端口启动报 `WSAEACCES 10013`，说明该端口落在 Windows 的保留端口段（Hyper-V / WinNAT 预留），并非被进程占用。用 `netsh interface ipv4 show excludedportrange protocol=tcp` 查看保留段，改用 `KEEPSTACK_PORT=8080` 即可。
 
-| Asset detail | Semantic search | Dashboard |
+## 截图
+
+| 素材详情 | 语义检索 | 概览看板 |
 |---|---|---|
-| ![The asset detail view showing extracted metadata and Dublin Core fields.](docs/screenshots/04-asset-detail.png) | ![Semantic search results ranked by embedding similarity.](docs/screenshots/03-semantic-search.png) | ![The dashboard with catalog counts and recent activity.](docs/screenshots/05-dashboard.png) |
+| ![素材详情页，展示已抽取的元数据与 Dublin Core 字段。](docs/screenshots/04-asset-detail.png) | ![按向量相似度排序的语义检索结果。](docs/screenshots/03-semantic-search.png) | ![带目录统计与近期活动的概览看板。](docs/screenshots/05-dashboard.png) |
 
 <details>
-<summary><b>Open standards and endpoints</b></summary>
+<summary><b>开放标准与端点</b></summary>
 
-Every asset is reachable through open, interoperable standards, so your catalog
-is discoverable and your data is never trapped.
+每个素材都能通过开放、可互操作的标准访问，因此你的目录是可被发现的，数据不会被锁死。
 
-| Endpoint | Standard |
+| 端点 | 标准 |
 |----------|----------|
-| `GET /oai` | OAI-PMH 2.0 metadata harvesting (oai_dc) |
+| `GET /oai` | OAI-PMH 2.0 元数据收割（oai_dc） |
 | `GET /iiif/3/{uuid}/info.json` | IIIF Image API 3.0 |
-| `GET /api/assets/{uuid}` (includes `dublin_core`) | Dublin Core |
-| `GET /api/...` | Full REST API for every resource |
+| `GET /api/assets/{uuid}`（含 `dublin_core`） | Dublin Core |
+| `GET /api/...` | 覆盖全部资源的完整 REST API |
 
 </details>
 
 <details>
-<summary><b>Configuration</b></summary>
+<summary><b>配置项</b></summary>
 
-All configuration is environment-driven with safe local defaults.
+所有配置都通过环境变量注入，并带有安全的本地默认值。
 
-| Variable | Default | Purpose |
+| 变量 | 默认值 | 用途 |
 |----------|---------|---------|
-| `KEEPSTACK_DATA_DIR` | `data` | Where the SQLite database and blobs live |
-| `KEEPSTACK_SECRET_KEY` | generated | Token signing key (set this in production) |
-| `KEEPSTACK_ADMIN_USER` / `KEEPSTACK_ADMIN_PASSWORD` | `admin` / `admin` | Bootstrap admin, created once |
-| `KEEPSTACK_PORT` | `8000` | HTTP port |
-| `KEEPSTACK_TRUSTED_PROXIES` | unset | Comma-separated proxy IPs/CIDRs whose `X-Forwarded-For` to trust |
-| `KEEPSTACK_OCR_ENABLED` | `true` | OCR images with Tesseract when the binary is installed |
-| `KEEPSTACK_AI_ENABLED` | `false` | Turn on provider-backed AI |
-| `GROQ_API_KEY` | unset | Optional: vision tagging / captioning / alt-text |
-| `COHERE_API_KEY` | unset | Optional: higher-quality semantic embeddings |
+| `KEEPSTACK_DATA_DIR` | `data` | SQLite 数据库与 blob 的存放位置 |
+| `KEEPSTACK_SECRET_KEY` | 自动生成 | 令牌签名密钥（生产环境必须显式设置） |
+| `KEEPSTACK_ADMIN_USER` / `KEEPSTACK_ADMIN_PASSWORD` | `admin` / `admin` | 初始化管理员，仅在首次建库时创建 |
+| `KEEPSTACK_PORT` | `8000` | HTTP 端口 |
+| `KEEPSTACK_TRUSTED_PROXIES` | 未设置 | 逗号分隔的代理 IP / CIDR，其 `X-Forwarded-For` 才被信任 |
+| `KEEPSTACK_OCR_ENABLED` | `true` | 装有 Tesseract 时对图片做 OCR |
+| `KEEPSTACK_AI_ENABLED` | `false` | 开启由外部服务商支持的 AI |
+| `GROQ_API_KEY` | 未设置 | 可选：视觉打标 / 图像描述 / 替代文本 |
+| `COHERE_API_KEY` | 未设置 | 可选：质量更高的语义向量 |
 
-AI works in three tiers, and every tier is optional:
+AI 分三档，每一档都是可选的：
 
-1. **Zero config.** Deterministic local fallbacks (lexical embeddings, colour
-   and orientation tags). Nothing to install, works air-gapped.
-2. **Local model (recommended).** `pip install onnxruntime`, then
-   `python -m keepstack reindex`. Keepstack downloads a small quantized CLIP
-   model once (about 150 MB, cached in the data directory) and runs it
-   on-device: real semantic search over image content, visual "more like
-   this", and zero-shot auto-tagging, with no API keys and no cloud calls.
-3. **Cloud keys.** Add `GROQ_API_KEY` (vision captions and alt-text) or
-   `COHERE_API_KEY` (text embeddings) for provider-backed quality.
+1. **零配置。** 确定性的本地兜底（词法向量、颜色与方向类标签）。无需安装任何东西，离线可用。
+2. **本地模型（推荐）。** `pip install onnxruntime`，然后 `python -m keepstack reindex`。Keepstack 会下载一个小的量化 CLIP 模型（约 150 MB，缓存在数据目录）并在本机运行：可对图像内容做真正的语义检索、视觉「相似素材」以及零样本自动打标，不需要 API key，也不调用云端。
+3. **云端密钥。** 加上 `GROQ_API_KEY`（视觉描述与替代文本）或 `COHERE_API_KEY`（文本向量）以获得服务商级别的质量。
 
-See [ADR-0004](docs/decisions/ADR-0004-optional-offline-ai.md) for the design.
+设计取舍见 [ADR-0004](docs/decisions/ADR-0004-optional-offline-ai.md)。
 
 </details>
 
 <details>
-<summary><b>Roles</b></summary>
+<summary><b>角色权限</b></summary>
 
-| Role | Can do |
+| 角色 | 可做的事 |
 |------|--------|
-| **viewer** | Browse, search, view, download |
-| **contributor** | Plus upload, edit metadata, tag, create collections and share links |
-| **editor** | Plus delete assets and manage versions |
-| **admin** | Plus user management, audit log, custom fields, fixity checks |
+| **viewer** | 浏览、检索、查看、下载 |
+| **contributor** | 追加：上传、编辑元数据、打标签、创建集合与分享链接 |
+| **editor** | 追加：删除素材、管理版本 |
+| **admin** | 追加：用户管理、审计日志、自定义字段、完整性校验 |
 
-The seed script also creates `curator` (editor), `contributor`, and `viewer`
-demo accounts, password `demo1234`.
+种子脚本还会创建 `curator`（editor）、`contributor`、`viewer` 三个演示账号，密码为 `demo1234`。
 
 </details>
 
-## Testing
+## 测试
 
 ```bash
 cd keepstack
@@ -176,42 +153,31 @@ python -m pip install pytest
 python -m pytest -q
 ```
 
-The suite covers the ingest pipeline, content deduplication, full-text and
-semantic search, fixity detection of corruption, and the Dublin Core / OAI-PMH
-output.
+测试覆盖入库流水线、内容去重、全文与语义检索、损坏检测的完整性校验，以及 Dublin Core / OAI-PMH 输出。
 
-## Known rough edges
+## 已知短板
 
-Keepstack is v0.1.0, and it is specific about the ground it has not taken yet.
-The full graded comparison is in [COMPARISON.md](COMPARISON.md); the short list:
+Keepstack 是 v0.1.0，并且它对「自己还没做到的部分」说得很清楚。完整的对照见 [COMPARISON.md](COMPARISON.md)，这里只列要点：
 
-- **The minimal install is heuristic.** Real semantic search, visual "more like
-  this", and auto-tagging need one optional local model: `pip install
-  onnxruntime` then `python -m keepstack reindex` downloads a small on-device
-  CLIP model, no API keys. Until you do that, the zero-config tier falls back to
-  lexical embeddings and colour tags.
-- **Preservation is fixity, not format migration.** SHA-256 fixity verifies
-  integrity and catches corruption, but OAIS-style active format migration is on
-  the [roadmap](ROADMAP.md), not shipped.
-- **No published VPAT and no SSO yet.** Alt-text is a first-class field, but a
-  Section 508 / WCAG conformance report and SAML/OIDC sign-in are planned rather
-  than done.
+- **最小安装是启发式的。** 真正的语义检索、视觉「相似素材」和自动打标需要一个可选的本地模型：`pip install onnxruntime` 后执行 `python -m keepstack reindex`，会下载一个小的本机 CLIP 模型，无需 API key。在此之前，零配置档位退回词法向量与颜色标签。
+- **保存能力只做到完整性校验，没做到格式迁移。** SHA-256 完整性可验证数据并发现损坏，但 OAIS 式的主动格式迁移还在[路线图](ROADMAP.md)上，尚未交付。
+- **还没有公开的 VPAT，也还没有 SSO。** 替代文本已是一等字段，但 Section 508 / WCAG 合规报告与 SAML/OIDC 登录属于计划中，而非已完成。
 
-## Documentation map
+## 文档地图
 
-| Document | What it is |
+| 文档 | 是什么 |
 |----------|------------|
-| [DESIGN.md](DESIGN.md) | The narrative: market, gap, decisions, results, honest assessment |
-| [RESEARCH.md](RESEARCH.md) | The top-20 market study, government-focused, citation-backed |
-| [COMPARISON.md](COMPARISON.md) | Head-to-head capability matrix vs seven leading systems |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | How the code fits together, with diagrams |
-| [docs/DAM-101.md](docs/DAM-101.md) | A primer on DAM concepts and standards |
-| [docs/decisions/](docs/decisions/) | Architecture decision records |
-| [DEVLOG.md](DEVLOG.md) | Build notes in the order they happened |
-| [ROADMAP.md](ROADMAP.md) | Shipped vs planned |
-| [CONTRIBUTING.md](CONTRIBUTING.md) / [SECURITY.md](SECURITY.md) | For builders |
+| [DESIGN.md](DESIGN.md) | 叙述性文档：市场、空隙、决策、结果、以及诚实的自我评估 |
+| [RESEARCH.md](RESEARCH.md) | 前 20 名系统的市场调研，聚焦政府场景，带引用 |
+| [COMPARISON.md](COMPARISON.md) | 与七个主流系统的逐项能力对照矩阵 |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | 代码如何拼装在一起，附图 |
+| [docs/DAM-101.md](docs/DAM-101.md) | DAM 概念与标准入门 |
+| [docs/decisions/](docs/decisions/) | 架构决策记录（ADR） |
+| [DEVLOG.md](DEVLOG.md) | 按发生顺序记录的开发笔记 |
+| [ROADMAP.md](ROADMAP.md) | 已交付 vs 计划中 |
+| [CONTRIBUTING.md](CONTRIBUTING.md) / [SECURITY.md](SECURITY.md) | 给开发者看的 |
 
-## License
+## 许可证
 
-MIT. Copyright (c) 2026 Kevin Yu ([github.com/exekyute](https://github.com/exekyute)).
-See [LICENSE](LICENSE).
+MIT。Copyright (c) 2026 Kevin Yu（[github.com/exekyute](https://github.com/exekyute)）。
+详见 [LICENSE](LICENSE)。

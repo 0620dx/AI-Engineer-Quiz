@@ -1,28 +1,17 @@
-# ADR-0003: A zero-build frontend
+# ADR-0003：零构建前端
 
-**Status:** accepted
+**状态：** 已采纳
 
-## Context
+## 背景
 
-The install-ease goal does not stop at the backend. A frontend that needs an
-npm install and a build step reintroduces exactly the toolchain friction the
-project is trying to remove, and it makes self-hosting a two-language operation.
+「易安装」这个目标不能只到后端为止。一个还需要 npm install 和构建步骤的前端，会把项目正想消除的那份工具链摩擦又请回来，并且让自托管变成一门两语言的操作。
 
-## Decision
+## 决策
 
-Write the web client as plain HTML, one CSS file, and vanilla JavaScript, served
-directly as static files by the same FastAPI process. No framework, no bundler,
-no build.
+Web 客户端用纯 HTML、一个 CSS 文件、原生 JavaScript 写成，由同一个 FastAPI 进程直接作为静态文件托管。不用框架、不用打包器、不做构建。
 
-## Consequences
+## 后果
 
-**Good.** Self-hosting stays a single Python step; there is no Node toolchain to
-install or keep current. The client is trivial to read and to hack on, which
-suits an open-source project where a first contributor might just want to tweak
-a view. Serving it from the API process means one port and no CORS setup.
+**好处。** 自托管仍然是单独一个 Python 步骤，没有 Node 工具链要装或要跟版本。客户端读起来很容易，改起来也容易，这适合一个「第一个贡献者可能只是想调一下某个视图」的开源项目。由 API 进程托管意味着只有一个端口，也不需要配 CORS。
 
-**The cost.** No framework means no component ecosystem and more manual DOM
-work, so a much larger UI would eventually justify a build step and a framework.
-At the current scope (a library grid, a detail drawer, upload, and a few admin
-views) the vanilla approach is a net win, and the two-tone design system lives
-in CSS variables so the styling stays consistent without tooling.
+**代价。** 没有框架就没有组件生态，手动 DOM 操作更多，所以如果界面规模大得多，迟早会值得引入构建步骤和框架。就当前范围（一个素材网格、一个详情抽屉、上传、几个管理视图）而言，原生方案是净收益；双色调的设计体系放在 CSS 变量里，所以不做工具链也能保持样式一致。

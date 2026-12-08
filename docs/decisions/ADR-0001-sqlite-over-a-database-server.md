@@ -1,32 +1,17 @@
-# ADR-0001: SQLite over a database server
+# ADR-0001：用 SQLite，不用数据库服务器
 
-**Status:** accepted
+**状态：** 已采纳
 
-## Context
+## 背景
 
-The loudest, most consistent barrier to adopting the standards-rich DAMs is
-operations. DSpace wants 6 to 8 GB of RAM and a Java, Solr, and Postgres stack.
-Archivematica cannot be shipped as a click-through installer. If the goal is a
-genuinely one-command install, the database is the first thing that gets in the
-way, because a separate database server has to be provisioned, secured, tuned,
-and backed up on its own.
+阻碍人们采用那些标准丰富的 DAM 的最大、最一致的障碍，是运维。DSpace 要 6 到 8 GB 内存，还要一套 Java、Solr、Postgres 组成的技术栈。Archivematica 根本没法做成一路点完的安装程序。如果目标是真的「一条命令装完」，数据库就是第一个挡路的环节——因为一个独立的数据库服务器需要单独部署、加固、调优和备份。
 
-## Decision
+## 决策
 
-Use SQLite as the only datastore, in WAL mode, with the FTS5 extension for
-full-text search. The entire catalog is a single file inside the data
-directory, next to the blob store.
+用 SQLite 作为唯一的数据存储，开启 WAL 模式，用 FTS5 扩展做全文检索。整个目录就是数据目录下的一个文件，与 blob 存储放在一起。
 
-## Consequences
+## 后果
 
-**Good.** No database server to run. The whole repository is one portable
-directory you can copy, back up, or move. FTS5 gives real full-text search with
-zero extra infrastructure. Tests run against a throwaway file. This is what
-makes `python -m keepstack` and `docker compose up` actually one step.
+**好处。** 不需要运行数据库服务器。整个仓库就是一个可移植的目录，可以直接复制、备份、搬走。FTS5 提供真正的全文检索，不增加任何额外基础设施。测试跑在一个用完即弃的文件上。这才让 `python -m keepstack` 和 `docker compose up` 真的只算一步。
 
-**The cost.** SQLite handles the read-heavy, modest-write profile of a
-self-hosted DAM well into the hundreds of thousands of assets, but very high
-write concurrency would eventually want Postgres. The query and storage layers
-are kept plain SQL and narrow so that a Postgres backend could be added later
-without reshaping the application. Until a real deployment hits that ceiling,
-paying the operational cost of a database server up front would be a poor trade.
+**代价。** 自托管 DAM 是「读多写少」的负载，SQLite 撑到几十万条素材都没问题，但写入并发极高时终究会想要 Postgres。为了将来能加 Postgres 后端而不必重塑应用，查询层与存储层被刻意保持在「朴素 SQL、接口狭窄」的形态。在真实部署撞到那个天花板之前，先付数据库服务器的运维成本是一笔不划算的交易。

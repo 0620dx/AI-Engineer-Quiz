@@ -1,33 +1,17 @@
-# ADR-0002: Content-addressable storage
+# ADR-0002：内容寻址存储
 
-**Status:** accepted
+**状态：** 已采纳
 
-## Context
+## 背景
 
-A DAM needs three things from its storage that are usually built separately:
-deduplication (do not store the same file twice), integrity (prove a file has
-not rotted), and a foundation for digital preservation (fixity checks over
-time). Building each as its own feature is more code and more ways to drift out
-of sync.
+一个 DAM 希望从存储层得到三样东西，而这三样通常是分开实现的：去重（同一个文件不要存两次）、完整性（证明文件没有腐坏）、以及数字保存的基础（随时间反复做的完整性校验）。把每一样都做成独立功能，意味着更多代码，也更多彼此失步的机会。
 
-## Decision
+## 决策
 
-Store every blob by its SHA-256 hash. The hash is the storage key: a file lands
-at `blobs/<aa>/<bb>/<full-sha256>`. Before writing, hash the incoming bytes; if
-that hash already exists, reuse the existing blob instead of writing a copy.
+每个 blob 以它的 SHA-256 作为键存储。哈希就是存储键：文件落在 `blobs/<aa>/<bb>/<full-sha256>`。写入之前先对进来的字节做哈希；如果该哈希已存在，就复用已有 blob，不再写一份副本。
 
-## Consequences
+## 后果
 
-**Good.** Deduplication is automatic: two uploads of the same bytes collapse to
-one blob with no special logic. Integrity is free: re-hashing a stored blob and
-comparing to its recorded key is a complete fixity check, which is the core of
-digital preservation. One decision paid for three features. The first four hex
-characters fan out into nested directories so a single folder never holds
-millions of files.
+**好处。** 去重是自动的：同一批字节的两次上传自然收敛为一个 blob，不需要任何特殊逻辑。完整性是白送的：把已存 blob 重新哈希、与记录的键比对，就是一次完整的完整性校验，而这正是数字保存的核心。一个决策付了三项功能的账。前四个十六进制字符用来分目录，单个文件夹永远不会塞进上百万个文件。
 
-**The cost.** Content addressing means a blob is immutable, so "editing" an
-asset's bytes creates a new blob and a new version rather than mutating in
-place, which is why versioning is modeled as new content rather than diffs. Hash
-computation adds a streaming pass over each upload, which is negligible next to
-the network transfer. Orphan blobs (no asset references them) need occasional
-garbage collection, which the storage layer supports but does not yet schedule.
+**代价。** 内容寻址意味着 blob 不可变，所以「编辑」一个素材的字节会产生新 blob 和新版本，而不是原地修改——这就是为什么版本管理被建模成「新内容」而不是「差异」。哈希计算会给每次上传增加一遍流式读取，相对于网络传输可以忽略。孤儿 blob（没有任何素材引用）需要偶尔做垃圾回收，存储层支持这一点，但还没有做成定时任务。

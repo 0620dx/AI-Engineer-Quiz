@@ -1,182 +1,125 @@
-# Design notes: the market, the gap, and how Keepstack is built
+# 设计说明：市场、空隙，以及 Keepstack 是怎么造的
 
-This document explains why Keepstack exists: what the DAM market looks like in 2026,
-where the gap is, the decisions that followed, and an honest account of what
-works and what does not yet. If you only read one document in this repository,
-read this one. It links out to the deeper material as you go.
+这份文档解释 Keepstack 为什么存在：2026 年的 DAM 市场长什么样、空隙在哪里、由此产生了哪些决策，以及对「什么已经能用、什么还不能用」的诚实交代。如果你只读本仓库的一份文档，就读这一份。文中随处链到更深入的材料。
 
-- Want the raw market research? See [RESEARCH.md](RESEARCH.md).
-- Want the head-to-head scoring? See [COMPARISON.md](COMPARISON.md).
-- Want to understand the code? See [ARCHITECTURE.md](ARCHITECTURE.md).
-- New to the domain? Start with the [DAM-101 primer](docs/DAM-101.md).
+- 想看原始市场调研？见 [RESEARCH.md](RESEARCH.md)。
+- 想看逐项打分？见 [COMPARISON.md](COMPARISON.md)。
+- 想读懂代码？见 [ARCHITECTURE.md](ARCHITECTURE.md)。
+- 刚接触这个领域？先看 [DAM-101 入门](docs/DAM-101.md)。
 
 ---
 
-## TL;DR
+## 一句话概括
 
-The digital asset management market splits into two camps that never met.
-Standards-rich archival tools have deep metadata and preservation but archaic
-interfaces and no AI. Modern AI photo libraries have great search and UX but no
-archival standards at all. No open-source tool occupies the intersection.
-Keepstack is built to sit exactly there: archival standards plus modern local AI
-plus a clean interface, installable in one command, free and self-hostable. It
-is honest about the ground it has not taken yet (enterprise AI depth,
-preservation format migration, a published accessibility conformance report).
+数字资产管理市场分成两个从未交集的阵营。标准丰富的档案类工具有深厚的元数据与保存能力，但界面古老、没有 AI。现代 AI 图库检索与体验出色，却完全没有档案标准。没有任何开源工具占据这个交集。Keepstack 就是专门坐在这里的：档案标准 + 现代本地 AI + 干净界面，一条命令安装，免费、可自托管。它对「自己还没做到的领域」（企业级 AI 深度、保存用格式迁移、公开的无障碍合规报告）说得很明白。
 
 ---
 
-## 1. The state of DAM in 2026
+## 1. 2026 年的 DAM 现状
 
-I surveyed the twenty systems that matter most for public-sector, archival, and
-institutional buyers, a mix of commercial and open-source. The full,
-citation-backed study is in [RESEARCH.md](RESEARCH.md); here is the shape of it.
+我调研了对公共部门、档案与机构采购方最重要的二十个系统，商业与开源混合。完整、带引用的调研在 [RESEARCH.md](RESEARCH.md)；这里只给轮廓。
 
-**Camp A: standards-rich heritage and preservation tools.** ResourceSpace,
-CollectiveAccess, Omeka, DSpace, Islandora, Fedora, Archivematica, Axiell, and
-Preservica. These run national archives, libraries, and museums (the UK
-National Archives, the World Bank, the Smithsonian, the UN). They speak Dublin
-Core, METS, PREMIS, EAD, MARC, OAI-PMH, and IIIF. They are also, by common
-account, hard to install (DSpace wants 6 to 8 GB of RAM, Archivematica cannot be
-shipped as a click-through installer), dated in the interface, and almost
-entirely without AI.
+**阵营 A：标准丰富的遗产与保存类工具。** ResourceSpace、CollectiveAccess、Omeka、DSpace、Islandora、Fedora、Archivematica、Axiell、Preservica。它们在国家档案馆、图书馆、博物馆里运行（英国国家档案馆、世界银行、史密森尼、联合国）。它们会说 Dublin Core、METS、PREMIS、EAD、MARC、OAI-PMH 和 IIIF。但按普遍反馈，它们也难装（DSpace 要 6 到 8 GB 内存，Archivematica 无法做成一路点完的安装程序）、界面陈旧、几乎完全没有 AI。
 
-**Camp B: AI-rich, modern-UX media libraries.** Immich, PhotoPrism, LibrePhotos,
-and the commercial leaders Bynder and Adobe. Great tagging, semantic search, and
-clean interfaces. But the open-source ones have no Dublin Core, no OAI-PMH, no
-IIIF, and no preservation formats, and the commercial ones are neither free nor
-self-hostable.
+**阵营 B：AI 丰富、体验现代的媒体图库。** Immich、PhotoPrism、LibrePhotos，以及商业侧的 Bynder 和 Adobe。打标、语义检索、界面都很出色。但开源的那几个没有 Dublin Core、没有 OAI-PMH、没有 IIIF、也不支持保存类格式；商业的那几个既不免费，也不能自托管。
 
-**What the whole field complains about,** regardless of camp: opaque or
-per-seat pricing, painful installs, weak search, a near-universal absence of a
-published Section 508 / WCAG accessibility report, records retention locked
-behind the priciest tiers, and vendor lock-in.
+**整个行业共同的抱怨**，不分阵营：定价不透明或按人收费、安装痛苦、检索弱、普遍没有公开的 Section 508 / WCAG 无障碍报告、记录保管期限被锁在最贵的档位里、以及供应商锁定。
 
 ---
 
-## 2. The gap
+## 2. 空隙
 
-Put the two camps on the same axes and the hole is obvious.
+把两个阵营放到同一组坐标上，缺口就一目了然。
 
-|  | Archival standards | Modern AI + UX | Free + easy self-host |
+|  | 档案标准 | 现代 AI + 体验 | 免费且易自托管 |
 |--|:--:|:--:|:--:|
-| Heritage tools (DSpace, Archivematica) | yes | no | partly |
-| AI photo libraries (Immich, PhotoPrism) | no | yes | yes |
-| Commercial leaders (Adobe, Bynder) | some | yes | no |
-| **The empty intersection** | **yes** | **yes** | **yes** |
+| 遗产类工具（DSpace、Archivematica） | 有 | 无 | 部分 |
+| AI 图库（Immich、PhotoPrism） | 无 | 有 | 有 |
+| 商业头部（Adobe、Bynder） | 部分 | 有 | 无 |
+| **那个空集** | **有** | **有** | **有** |
 
-No open-source tool holds all three corners. That intersection is the thesis.
-
----
-
-## 3. What "better" had to mean
-
-The gaps in section 1 became the design goals, in priority order. This is the
-part that turns a complaint list into a build.
-
-1. **Install in one command.** The single biggest adoption barrier, so it is
-   goal number one, not a footnote.
-2. **Free with no per-seat tax.** The loudest complaint, and the natural home
-   advantage of open source.
-3. **Standards in the core, not a paid edition.** Dublin Core, EXIF/IPTC/XMP,
-   OAI-PMH, IIIF, and fixity, all shipped.
-4. **AI that is free and works offline,** upgrading in quality when you add a
-   key, never required.
-5. **Governance most tools paywall:** roles, an audit trail, expiring shares,
-   retention, and an open API so data is never trapped.
-6. **Honesty about the boundary.** No FedRAMP, no generative image editing.
-   Aim at state and local government, education, museums, archives, and NGOs,
-   where cost, standards, and sovereignty are the binding constraints.
+没有任何开源工具同时占住三个角。那个交集就是本文的立论。
 
 ---
 
-## 4. The decisions that followed
+## 3.「更好」必须意味着什么
 
-Each of these has a short decision record in
-[docs/decisions/](docs/decisions/) explaining the context and the tradeoff.
+第 1 节列出的缺口直接变成了设计目标，按优先级排序。这一节是把抱怨清单变成产品的关键。
 
-- **SQLite, not a database server** ([ADR-0001](docs/decisions/ADR-0001-sqlite-over-a-database-server.md)). The whole catalog is one portable file. Nothing to provision or secure separately, which is what makes the one-command install real.
-- **Content-addressable storage** ([ADR-0002](docs/decisions/ADR-0002-content-addressable-storage.md)). Files are keyed by their SHA-256 hash, so identical uploads collapse to one blob and integrity is verifiable at any time. Deduplication and digital-preservation fixity fall out of the same decision.
-- **A zero-build frontend** ([ADR-0003](docs/decisions/ADR-0003-zero-build-frontend.md)). Plain HTML, CSS, and JavaScript, no npm toolchain, so self-hosting never requires a Node build.
-- **Optional, offline-capable AI** ([ADR-0004](docs/decisions/ADR-0004-optional-offline-ai.md)). Every AI feature has a deterministic local fallback, so the product is fully useful with zero API keys and adds no dependencies to enable.
-- **Standards as core, not an add-on** ([ADR-0005](docs/decisions/ADR-0005-standards-as-core.md)). Dublin Core, OAI-PMH, and IIIF ship for every asset, because that is the whole reason the heritage buyers pay incumbents.
-
----
-
-## 5. What I built
-
-A working system, not a prototype. Details in [ARCHITECTURE.md](ARCHITECTURE.md).
-
-- Upload with automatic deduplication, EXIF/IPTC/XMP extraction, and thumbnails
-- Full-text (SQLite FTS5), faceted, and embedding-based semantic search
-- Collections, tags (manual and AI), and per-asset versioning
-- Four-role access control, an audit log on every change, and expiring share links
-- Dublin Core, an OAI-PMH 2.0 endpoint, and an IIIF Image API endpoint per asset
-- A one-click repository-wide fixity check for integrity
-- A clean two-tone web client and a REST API for everything
-
-Four runtime dependencies. One command to run.
+1. **一条命令装完。** 这是最大的采纳障碍，所以它是目标一，不是脚注。
+2. **免费、不按人收税。** 呼声最高的抱怨，也是开源天然的优势。
+3. **标准在核心里，不在付费版里。** Dublin Core、EXIF/IPTC/XMP、OAI-PMH、IIIF、完整性校验，全部随附。
+4. **AI 免费且能离线跑**，加 key 时质量提升，但永远不是必需。
+5. **多数工具要收费才给的治理能力：** 角色、审计轨迹、限期分享、保管期限，以及开放 API，让数据永不被困住。
+6. **对边界诚实。** 不做 FedRAMP，不做生成式改图。目标客户是州与地方政府、教育、博物馆、档案馆与非营利组织——在那里，成本、标准与数据主权才是硬约束。
 
 ---
 
-## 6. Does it actually work
+## 4. 随之而来的决策
 
-Verification, not assertion.
+每一项在 [docs/decisions/](docs/decisions/) 里都有一份简短的决策记录，说明背景与取舍。
 
-- **Tests:** the core pipeline (ingest, dedup, search, semantic ranking, fixity
-  detecting corruption, Dublin Core, OAI-PMH) has a passing suite.
-- **Screenshots:** real captures of the running app are in
-  [docs/screenshots/](docs/screenshots/).
-- **Semantic search, checked:** a query for "coastal environment water" ranks the
-  coastal-survey and watershed assets to the top.
-- **Integrity, checked:** corrupt a stored blob and the fixity check flags it.
+- **用 SQLite，不用数据库服务器**（[ADR-0001](docs/decisions/ADR-0001-sqlite-over-a-database-server.md)）。整个目录就是一个可移植的文件。没有需要单独部署或加固的组件，这才让「一条命令安装」真的成立。
+- **内容寻址存储**（[ADR-0002](docs/decisions/ADR-0002-content-addressable-storage.md)）。文件以 SHA-256 哈希为键，重复上传自动收敛为一个 blob，完整性随时可验证。去重与数字保存的完整性校验是同一个决策的副产品。
+- **零构建前端**（[ADR-0003](docs/decisions/ADR-0003-zero-build-frontend.md)）。纯 HTML、CSS、JavaScript，没有 npm 工具链，自托管永远不需要 Node 构建。
+- **可选、可离线的 AI**（[ADR-0004](docs/decisions/ADR-0004-optional-offline-ai.md)）。每个 AI 功能都有确定性的本地兜底，所以零 API key 时产品也完全可用，开启 AI 也不增加依赖。
+- **标准在核心，而非插件**（[ADR-0005](docs/decisions/ADR-0005-standards-as-core.md)）。Dublin Core、OAI-PMH、IIIF 对每个素材都生效，因为那正是遗产类买家愿意付钱给现有厂商的全部理由。
 
 ---
 
-## 7. Honest assessment
+## 5. 我做出来的东西
 
-The full head-to-head is in [COMPARISON.md](COMPARISON.md), graded against the
-source code and audited for overclaiming. The short version:
+是一个能跑的系统，不是原型。细节见 [ARCHITECTURE.md](ARCHITECTURE.md)。
 
-**Where Keepstack leads:** it is the only column that is free, self-hostable,
-standards-native, and governance-complete at once. Install, cost, open
-standards, integrity/dedup, and audit are clear wins.
+- 上传时自动去重、抽取 EXIF/IPTC/XMP、生成缩略图
+- 全文检索（SQLite FTS5）、分面筛选、基于向量的语义检索
+- 集合、标签（手工与 AI）、单素材版本管理
+- 四级角色权限、每次变更写审计日志、限期分享链接
+- 每个素材都有 Dublin Core、OAI-PMH 2.0 端点、IIIF Image API 端点
+- 一键全库完整性校验
+- 一个干净的双色调 Web 客户端，以及覆盖全部资源的 REST API
 
-**Where Keepstack trails today, on purpose:** the best AI tier needs one
-optional install (a local CLIP model, no API keys) and the minimal install is
-heuristic; preservation is fixity but not yet format migration; accessibility
-has alt-text but no published VPAT; there is no SSO yet. Adobe, Preservica,
-and Orange Logic beat it on those.
-
-Marking those gaps plainly is deliberate. A comparison that cannot admit a
-weakness is not trustworthy, and the gaps are the roadmap.
+四个运行时依赖。一条命令启动。
 
 ---
 
-## 8. What I learned
+## 6. 它真的能用吗
 
-The biggest lesson was that the opening was structural. I did not set out to add
-a missing feature. What I found was that two mature groups of tools had never
-been combined, and the space between them was empty, and that reframing mattered
-more than any single capability.
+靠验证，不靠断言。
 
-The standards surprised me. Dublin Core, OAI-PMH, and IIIF are a few hundred
-lines each on the standard library, and yet they are the thing museums and
-archives pay incumbents for. Supporting them well was mostly a matter of
-deciding to.
-
-Content-addressable storage was the choice that paid off most, because it gave
-deduplication, integrity checking, and preservation fixity all at once.
-
-The part I am most sure about is the honesty. The most credible thing in the
-project is the column in the comparison that shows where Keepstack loses.
+- **测试：** 核心流水线（入库、去重、检索、语义排序、能发现损坏的完整性校验、Dublin Core、OAI-PMH）有一套全通过的用例。
+- **截图：** 运行中应用的真实截图在 [docs/screenshots/](docs/screenshots/)。
+- **语义检索已核验：** 查询「coastal environment water」会把海岸调查与流域类素材排到最前。
+- **完整性已核验：** 篡改一个已存的 blob，完整性校验会把它标出来。
 
 ---
 
-## 9. What's next
+## 7. 诚实的自我评估
 
-The roadmap is in [ROADMAP.md](ROADMAP.md), and it is mostly the honest gaps
-above, turned into direction: local OCR and a real vision model, OAIS format
-migration, a published accessibility conformance report, SSO, and deeper IIIF.
+完整对照见 [COMPARISON.md](COMPARISON.md)，按源码打分，并做过夸大表述复核。简版：
 
-If you want to follow the build reasoning as it happened, the
-[DEVLOG.md](DEVLOG.md) has the dated notes.
+**Keepstack 领先的地方：** 在「免费、可自托管、标准原生、治理完整」这四项上同时成立的，只有它这一列。安装、成本、开放标准、完整性/去重、审计，都是明确的胜项。
+
+**Keepstack 今天落后、且是有意落后的地方：** 最好的 AI 档位需要一次可选安装（本地 CLIP 模型，无需 API key），而最小安装是启发式的；保存能力只做到完整性校验，还没做格式迁移；无障碍有替代文本，但没有公开的 VPAT；还没有 SSO。Adobe、Preservica、Orange Logic 在这些方面比它强。
+
+把这些缺口明白标出来是有意为之。一份不敢承认弱点的对比不可信，而这些缺口就是路线图。
+
+---
+
+## 8. 我学到了什么
+
+最大的教训是：这个切口是结构性的。我一开始并不是想补某个缺失的功能。我发现的是，两个成熟的工具群体从未被组合过，它们之间的空间是空的；而这个重新框定，比任何单个能力都重要。
+
+标准这件事让我意外。Dublin Core、OAI-PMH、IIIF 在标准库上各只要几百行，可它们恰恰是博物馆和档案馆付钱给现有厂商的理由。把它们支持好，主要是一个「决定去做」的问题。
+
+内容寻址存储是回报最高的决策，因为它一次性给出去重、完整性检查与保存级校验。
+
+我最确定的是那份诚实。这个项目里最可信的东西，就是对照表里 Keepstack 落后的那一列。
+
+---
+
+## 9. 接下来
+
+路线图在 [ROADMAP.md](ROADMAP.md)，内容基本就是上面那些诚实的缺口转成方向：本地 OCR 与真正的视觉模型、OAIS 格式迁移、公开的无障碍合规报告、SSO，以及更深入的 IIIF。
+
+如果你想按时间顺序跟进当时的构建思路，[DEVLOG.md](DEVLOG.md) 里有带日期的笔记。

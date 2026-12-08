@@ -1,34 +1,17 @@
-# ADR-0004: Optional, offline-capable AI
+# ADR-0004：可选、可离线的 AI
 
-**Status:** accepted
+**状态：** 已采纳
 
-## Context
+## 背景
 
-AI in the DAM market is either paywalled (Bynder, Adobe), or dependent on an
-external cloud API, or absent entirely in the standards-rich tools. A free tool
-could differentiate on AI, but requiring an API key or a heavy GPU dependency
-would undercut the "runs with zero configuration" promise and add a dependency
-to enable.
+DAM 市场里的 AI 要么在付费墙后（Bynder、Adobe），要么依赖外部云 API，要么在标准丰富的工具里完全缺席。一个免费工具本可以靠 AI 做出差异化，但如果要求 API key 或沉重的 GPU 依赖，就会削弱「零配置即可运行」的承诺，而且开启它本身就成了新增依赖。
 
-## Decision
+## 决策
 
-Make every AI feature pluggable and optional, with a deterministic local
-fallback, reached through the standard library only. Auto-tagging falls back to
-colour and orientation heuristics; semantic search falls back to a lexical
-hashing embedding. When a Groq (vision) or Cohere (embeddings) key is present,
-the same code path transparently upgrades to the real model.
+让每个 AI 功能都可插拔、可选，并配有确定性的本地兜底，且只通过标准库访问外部服务。自动打标退回到颜色与方向启发式；语义检索退回到词法哈希向量。当存在 Groq（视觉）或 Cohere（向量）的 key 时，同一段代码路径会透明地升级到真实模型。
 
-## Consequences
+## 后果
 
-**Good.** The product is fully useful with no keys and no extra dependencies:
-tagging, semantic ranking, and captioning all do something out of the box.
-Enabling real AI is a config change, not an install. Providers are called with
-`urllib`, so turning AI on adds nothing to the dependency list.
+**好处。** 不配任何 key、不加任何依赖，产品也完全可用：打标、语义排序、图像描述开箱即有产出。开启真 AI 是一次配置变更，不是一次安装。调用外部服务用 `urllib`，所以打开 AI 不会给依赖清单增加任何东西。
 
-**The cost, stated plainly.** Out of the box the "semantic" search is a lexical
-embedding, not a learned one, and the auto-tags are heuristics, not vision.
-Those are honestly marked as partial in [COMPARISON.md](../../COMPARISON.md).
-The design choice was to make the capability present and free everywhere, and
-excellent where a key is added, rather than to make it excellent but gated. A
-future local model (for example a small CLIP running in-process) would close
-the gap without a cloud dependency, and is on the roadmap.
+**代价，直说。** 开箱状态下，「语义」检索是词法向量而不是学出来的向量，自动标签是启发式而不是视觉理解。这些在 [COMPARISON.md](../../COMPARISON.md) 里被诚实地标为「部分」。这个设计选择的意思是：让能力到处都存在且免费，在加了 key 的地方做到优秀，而不是把它做成优秀但上锁。未来的本地模型（例如进程内跑一个小型 CLIP）可以在不依赖云端的前提下补上这个差距，它已在路线图上。

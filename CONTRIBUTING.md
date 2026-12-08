@@ -1,69 +1,59 @@
-# Contributing to Keepstack
+# 为 Keepstack 贡献代码
 
-Keepstack is small on purpose, so getting from clone to a running, tested change is
-quick. This guide is also a decent map of the codebase if you just want to read.
+Keepstack 是刻意做小的，所以从 clone 到跑出一个已验证的改动很快。这份指南同时也是一张不错的代码地图，即使你只是想读代码。
 
-## Set up and run
+## 安装与运行
 
 ```bash
-git clone <your-fork-url>
+git clone <你的 fork 地址>
 cd keepstack
 python -m pip install -r requirements.txt
-python -m keepstack seed      # optional: synthetic demo catalog
-python -m keepstack           # http://localhost:8000, sign in admin / admin
+python -m keepstack seed      # 可选：生成合成演示目录
+python -m keepstack           # http://localhost:8000，用 admin / admin 登录
 ```
 
-You need Python 3.10 or newer. There is no frontend build step: the web client
-in `web/` is plain HTML, CSS, and JavaScript served by the app.
+需要 Python 3.10 或更高版本。没有前端构建步骤：`web/` 下的客户端是纯 HTML、CSS、JavaScript，由应用直接托管。
 
-## Run the tests
+## 跑测试
 
 ```bash
 python -m pip install pytest
 python -m pytest -q
 ```
 
-The suite runs against a throwaway data directory, so it never touches a real
-repository. If you change ingest, storage, search, auth, or the standards
-output, add or update a test in `tests/test_core.py`.
+测试跑在临时数据目录上，绝不会碰到真实仓库数据。如果你改了入库、存储、检索、认证或标准输出，请在 `tests/test_core.py` 中新增或更新用例。
 
-## Where things live
+## 各部分代码在哪
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for the full picture. The short version:
+完整视图见 [ARCHITECTURE.md](ARCHITECTURE.md)。简版：
 
-| You want to change | Look in |
+| 你想改的东西 | 去哪看 |
 |--------------------|---------|
-| The upload flow | `keepstack/ingest.py` |
-| Storage, dedup, or fixity | `keepstack/storage.py` |
-| Metadata extraction | `keepstack/metadata.py` |
-| Search behavior | `keepstack/search.py` |
-| AI tagging or embeddings | `keepstack/ai.py` |
-| Dublin Core, OAI-PMH, or IIIF | `keepstack/standards.py` |
-| Auth, roles, or tokens | `keepstack/auth.py` |
-| API routes | `keepstack/app.py` |
-| The web UI | `web/index.html`, `web/styles.css`, `web/app.js` |
-| The database schema | `keepstack/db.py` |
+| 上传流程 | `keepstack/ingest.py` |
+| 存储、去重、完整性校验 | `keepstack/storage.py` |
+| 元数据抽取 | `keepstack/metadata.py` |
+| 检索行为 | `keepstack/search.py` |
+| AI 打标或向量 | `keepstack/ai.py` |
+| Dublin Core、OAI-PMH、IIIF | `keepstack/standards.py` |
+| 认证、角色、令牌 | `keepstack/auth.py` |
+| API 路由 | `keepstack/app.py` |
+| Web 界面 | `web/index.html`、`web/styles.css`、`web/app.js` |
+| 数据库表结构 | `keepstack/db.py` |
 
-## Adding a feature, the short path
+## 加一个功能，最短路径
 
-1. If it is an architectural choice, add a short record in
-   [docs/decisions/](docs/decisions/) explaining the tradeoff.
-2. Make the change, keeping the module boundaries above.
-3. Add a test that would fail without your change.
-4. If it touches the UI, capture a screenshot into `docs/screenshots/`.
-5. Update [CHANGELOG.md](CHANGELOG.md) under an "Unreleased" heading.
+1. 如果是架构层面的选择，在 [docs/decisions/](docs/decisions/) 里补一份简短记录，说明取舍。
+2. 动手改，保持上面的模块边界。
+3. 加一个「没有你这个改动就会失败」的测试。
+4. 如果动了界面，截一张图放进 `docs/screenshots/`。
+5. 在 [CHANGELOG.md](CHANGELOG.md) 的 "Unreleased" 小节下补一条。
 
-## Style
+## 代码风格
 
-- Match the surrounding code. Modules are small and single-purpose; keep them
-  that way rather than growing a catch-all.
-- Prefer the standard library. New runtime dependencies need a good reason,
-  since the four-dependency footprint is a feature (see
-  [ADR-0001](docs/decisions/ADR-0001-sqlite-over-a-database-server.md)).
-- In docs and comments, write plainly and skip the em dash.
+- 跟周围代码保持一致。模块都小而单一职责，请保持这个样子，不要养出一个什么都装的垃圾桶文件。
+- 优先用标准库。新增运行时依赖需要充分理由，因为「只有四个依赖」本身就是个特性（见 [ADR-0001](docs/decisions/ADR-0001-sqlite-over-a-database-server.md)）。
+- 文档与注释写得直白，不要用破折号堆叠。
 
-## Good first issues
+## 适合新手的 issue
 
-Look for the `good first issue` label. The [roadmap](ROADMAP.md) also lists
-self-contained items (local OCR, IIIF level 2, XMP parsing) that make good
-starting points.
+找 `good first issue` 标签。[路线图](ROADMAP.md)里也列了一些自成一体的小项（本地 OCR、IIIF level 2、XMP 解析），适合当起点。
