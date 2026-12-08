@@ -14,9 +14,8 @@ async function api(path, opts = {}) {
   if (json !== undefined) {
     headers["Content-Type"] = "application/json";
     init.body = JSON.stringify(json);
-    // fetch defaults to GET and a GET request may not carry a body, so every
-    // caller that passed only `json` used to throw before the request left the
-    // page (this is what made sign-in fail with a bare "Invalid credentials").
+    // fetch 默认走 GET，而带 body 的 GET 会被浏览器直接拒绝，所以只传 json 的调用
+    // 在请求发出之前就抛错了——这就是登录点了没反应、只报 “Invalid credentials” 的原因。
     if (!init.method) init.method = "POST";
   }
   const res = await fetch(path, { ...init, headers });
@@ -40,8 +39,7 @@ $("#login-form").addEventListener("submit", async (e) => {
     state.token = r.token; localStorage.setItem("keepstack_token", r.token);
     state.user = r.user; enterApp();
   } catch (err) {
-    // 401 throws "unauthorised" from api(); anything else is a transport or
-    // server problem and must not be reported as bad credentials.
+    // 401 由 api() 抛出 unauthorised；其余都是传输层或服务端问题，不能报成凭据错误。
     $("#login-error").textContent = err?.message === "unauthorised"
       ? "Invalid credentials"
       : "Sign-in failed: " + (err?.message || "network error");
@@ -153,10 +151,13 @@ function countFilters() {
 }
 
 function renderMediaFacets(facets) {
-  $("#facet-media").innerHTML = (facets.media_types || []).map((m) =>
-    `<li class="${state.media === m.value ? "active" : ""}" data-media="${esc(m.value)}"><span>${esc(m.value)}</span><span class="count">${m.count}</span></li>`).join("");
-  $$("#facet-media li").forEach((li) => li.addEventListener("click", () => {
-    state.media = state.media === li.dataset.media ? null : li.dataset.media;
+  $("#facet-media").innerHTML = (facets.media_types || []).map((m) => {
+    const on = state.media === m.value;
+    return `<li><button type="button" class="${on ? "active" : ""}" data-media="${esc(m.value)}"
+      aria-pressed="${on}"><span>${esc(m.value)}</span><span class="count">${m.count}</span></button></li>`;
+  }).join("");
+  $$("#facet-media li > button").forEach((btn) => btn.addEventListener("click", () => {
+    state.media = state.media === btn.dataset.media ? null : btn.dataset.media;
     state.page = 0;
     loadLibrary();
   }));
@@ -226,11 +227,69 @@ let lastTagTotal = 0;
 
 function pickerOpen() { return !$("#tag-picker-pop").classList.contains("hidden"); }
 
+// 弹层方向与高度。下方放不下就改为向上弹，并把最大高度压进视口，
+// 否则侧栏靠下时列表会被窗口底边切掉一块。
+function positionPicker(ensureVisible = false) {
+  const pop = $("#tag-picker-pop");
+  const tog = $("#tag-picker-toggle");
+  if (!pop || pop.classList.contains("hidden")) return;
+  if (ensureVisible) {
+    // 窗口很矮时触发器本身可能就在视口外，此时它的 rect 毫无参考价值，
+    // 先滚到可见再量。
+    const tb = tog.getBoundingClientRect();
+    if (tb.bottom > window.innerHeight || tb.top < 0) tog.scrollIntoView({ block: "nearest" });
+  }
+  pop.classList.remove("drop-up");
+  pop.style.maxHeight = "";
+  const margin = 8;
+  const natural = pop.offsetHeight;
+  const t = tog.getBoundingClientRect();
+  const below = window.innerHeight - t.bottom - margin * 2;
+  const above = t.top - margin * 2;
+  if (natural > below && above > below) {
+    pop.classList.add("drop-up");
+    pop.style.maxHeight = Math.max(160, Math.floor(above)) + "px";
+  } else {
+    pop.style.maxHeight = Math.max(160, Math.floor(below)) + "px";
+  }
+  // 横向别越出窗口右边
+  const r = pop.getBoundingClientRect();
+  const over = Math.ceil(r.right - (window.innerWidth - margin));
+  if (over > 0) { pop.style.right = "auto"; pop.style.left = `-${over}px`; }
+  else { pop.style.right = ""; pop.style.left = ""; }
+}
+window.addEventListener("resize", () => positionPicker());
+
 function setPickerOpen(open) {
   $("#tag-picker-pop").classList.toggle("hidden", !open);
   $("#tag-picker-toggle").setAttribute("aria-expanded", String(open));
-  if (open) { $("#tag-search").focus(); refreshTagList(); }
+  if (open) {
+    // 不自动聚焦搜索框。真 input 一旦拿到焦点，输入光标就在弹层里一直闪，
+    // 看上去像在要求你先打字。先把焦点放在弹层容器上，用户点输入框、或者
+    // 直接敲字母时才进入输入状态（下面有输入转发）。
+    positionPicker(true);
+    $("#tag-picker-pop").focus({ preventScroll: true });
+    refreshTagList();
+  } else {
+    // 关闭后把焦点还给触发按钮，否则焦点会掉到 body，键盘用户丢失位置。
+    // 但如果用户是点了页面上别的控件、靠外部点击把弹层关掉的，就别抢焦点。
+    const active = document.activeElement;
+    const owned = !active || active === document.body ||
+      active === $("#tag-picker-toggle") || $("#tag-picker-pop").contains(active);
+    if (owned) $("#tag-picker-toggle").focus({ preventScroll: true });
+  }
 }
+
+// 在弹层任意位置开始敲字，自动进入搜索框并把打下的这个字符带进去。
+$("#tag-picker-pop").addEventListener("keydown", (e) => {
+  if (document.activeElement === $("#tag-search")) return;
+  if (e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1) return;
+  const input = $("#tag-search");
+  input.value += e.key;
+  input.focus({ preventScroll: true });
+  input.dispatchEvent(new Event("input"));
+  e.preventDefault();
+});
 
 $("#tag-picker-toggle").addEventListener("click", (e) => { e.stopPropagation(); setPickerOpen(!pickerOpen()); });
 $("#tag-picker-pop").addEventListener("click", (e) => e.stopPropagation());
@@ -279,6 +338,8 @@ function renderTagList(tags, total, q) {
     ? `showing ${tags.length} of ${total} tags`
     : `${total} tags`;
   updatePickerLabel();
+  // 结果条数变了，弹层自然高度也变了，重新决定朝上还是朝下。
+  if (pickerOpen()) positionPicker();
 }
 
 function toggleTag(name, act) {
@@ -296,7 +357,15 @@ function toggleTag(name, act) {
     state.tagsInclude = state.tagsInclude.filter((t) => t !== name);
   }
   state.page = 0;
+  // 重渲染会销毁原来那个按钮，焦点会掉到 body；把焦点还给同一行的同一按钮，
+  // 这样连点几个标签时键盘和读屏都不会中断。
+  const focusedAct = document.activeElement?.dataset?.act || null;
   renderTagList(lastTags, lastTagTotal, $("#tag-search").value.trim());
+  if (focusedAct) {
+    const same = $$("#tag-list .tag-row button").find(
+      (b) => b.dataset.act === focusedAct && b.closest(".tag-row").dataset.tag === name);
+    (same || $("#tag-picker-pop")).focus({ preventScroll: true });
+  }
   loadLibrary();
 }
 
