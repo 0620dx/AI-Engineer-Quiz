@@ -7,6 +7,7 @@ import io
 import json
 import os
 import tempfile
+import time
 from pathlib import Path
 
 import pytest
@@ -90,7 +91,16 @@ def test_ingest_creates_asset_with_dimensions_and_thumb():
     assert a["media_type"] == "image"
     assert a["width"] == 400 and a["height"] == 300
     assert a["sha256"] and storage.blob_path(a["storage_key"]).exists()
-    assert storage.thumb_path(a["thumb_key"]).exists()
+
+    # 缩略图改为入库后异步生成，所以这里断言的是「最终一致」而不是「立刻
+    # 存在」：入库已经返回，文件由后台线程稍后落盘。合同是「读的时候一定
+    # 能拿到」，由读取端的兜底保证，而不是靠上传阻塞。
+    path = storage.thumb_path(a["thumb_key"])
+    for _ in range(100):
+        if path.exists():
+            break
+        time.sleep(0.05)
+    assert path.exists(), "缩略图在 5 秒内仍未生成"
 
 
 def test_content_addressable_dedup():

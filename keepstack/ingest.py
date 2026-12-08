@@ -110,7 +110,9 @@ def ingest_stream(
         text = ocr.extract_text(blob)
         if text:
             meta["ocr_text"] = text
-    thumb_key = thumbnails.ensure_thumbnail(sha, key, meta["media_type"], ext)
+    # 缩略图只排队、不在此处等它做完：上传 100 张不该等 100 次解码缩放。
+    # 若进程在任务完成前重启，读取端点会在首次访问时就地补生成一次。
+    thumb_key = thumbnails.queue_thumbnail(sha, key, meta["media_type"], ext)
 
     desc = meta.get("descriptive", {})
     now = now_iso()

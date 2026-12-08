@@ -3,17 +3,33 @@
 图片生成真实的降采样缩略图；其余类型生成一张带类型图标的占位卡片，这样
 素材网格视觉统一，也不用去调 ffmpeg / ghostscript。渲染结果按需生成，并
 缓存在内容寻址的缩略图目录里。
+
+生成策略是「入库异步、读取兜底」：
+
+  * 入库时只把任务交给有界线程池，接口立刻返回，上传 100 张不必等 100 次
+    解码缩放；
+  * 读取缩略图时若文件还不存在，就地同步生成一次。这样即使进程在任务完成
+    前重启、任务丢失，也不会留下永远空白的格子。
+
+缓存键是内容 SHA-256，所以同一份内容永远只生成一次，内容不变就永不失效；
+同一实物的多个版本各自独立（版本不同即内容不同）。
 """
 from __future__ import annotations
 
 import hashlib
 import io
+import logging
+import os
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Optional
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 from . import storage
+
+log = logging.getLogger("keepstack.thumbs")
 
 THUMB_MAX = 512        # longest edge for grid thumbnails
 PREVIEW_MAX = 1600     # longest edge for the detail-view preview
@@ -61,15 +77,113 @@ def make_thumbnail(blob: Path, media_type: str, ext: str, max_edge: int = THUMB_
     return _placeholder(media_type, ext.upper())
 
 
+def thumb_cache_key(sha: str) -> str:
+    """列表缩略图在缓存目录里的相对键（纯计算，不触碰磁盘）。"""
+    return f"{sha[:2]}/{sha[2:4]}/{sha}_thumb.jpg"
+
+
+# ---------------------------------------------------------------------------
+# 生成调度：有界线程池 + 每键互斥 + 背压
+#
+# PIL 的缩放与 JPEG 编码会释放 GIL，所以多线程确实能并行，不需要多进程。
+# 线程池的提交队列本身是无界的，因此这里另加一个在飞计数：超过上限就改为
+# 就地同步生成（背压），宁可让这一次上传慢，也不让队列无限膨胀吃掉内存。
+# ---------------------------------------------------------------------------
+def _worker_count() -> int:
+    return max(2, min(8, os.cpu_count() or 2))
+
+
+_executor = ThreadPoolExecutor(max_workers=_worker_count(), thread_name_prefix="thumb")
+_MAX_INFLIGHT = 64
+_inflight = 0
+_inflight_guard = threading.Lock()
+
+# 每个缓存键一把锁，避免「后台任务」与「读取兜底」同时为同一张图做重复劳动，
+# 也保证读到的文件一定是写完的完整文件。
+_key_locks: dict[str, threading.Lock] = {}
+_key_locks_guard = threading.Lock()
+
+
+def _lock_for(key: str) -> threading.Lock:
+    with _key_locks_guard:
+        lock = _key_locks.get(key)
+        if lock is None:
+            lock = threading.Lock()
+            _key_locks[key] = lock
+        return lock
+
+
+def _release_lock(key: str) -> None:
+    with _key_locks_guard:
+        _key_locks.pop(key, None)
+
+
+def _write_atomic(out: Path, data: bytes) -> None:
+    """先写临时文件再改名，避免读取方读到半个 JPEG。"""
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_name(out.name + f".{threading.get_ident()}.tmp")
+    tmp.write_bytes(data)
+    tmp.replace(out)
+
+
 def ensure_thumbnail(sha: str, blob_key: str, media_type: str, ext: str) -> str:
-    """生成并缓存列表用的缩略图（已存在则跳过），返回其缓存键。"""
-    key = f"{sha[:2]}/{sha[2:4]}/{sha}_thumb.jpg"
+    """同步生成并缓存列表缩略图（已存在则直接返回），返回其缓存键。"""
+    key = thumb_cache_key(sha)
     out = storage.thumb_path(key)
-    if not out.exists():
-        out.parent.mkdir(parents=True, exist_ok=True)
-        data = make_thumbnail(storage.blob_path(blob_key), media_type, ext)
-        out.write_bytes(data)
+    if out.exists():
+        return key
+
+    lock = _lock_for(key)
+    try:
+        with lock:
+            # 双重检查：等锁期间可能已被另一个线程生成好了
+            if out.exists():
+                return key
+            data = make_thumbnail(storage.blob_path(blob_key), media_type, ext)
+            _write_atomic(out, data)
+    finally:
+        _release_lock(key)
     return key
+
+
+def queue_thumbnail(sha: str, blob_key: str, media_type: str, ext: str) -> str:
+    """把缩略图生成排进线程池，立即返回缓存键，不等它做完。
+
+    队列积压超过上限时退化为同步生成：宁可让这次上传多花几百毫秒，也不让
+    任务无限堆积。无论走哪条路，读取端都有兜底，不会出现永久空白。
+    """
+    global _inflight
+    key = thumb_cache_key(sha)
+    if storage.thumb_path(key).exists():
+        return key
+
+    with _inflight_guard:
+        _inflight += 1
+        overloaded = _inflight > _MAX_INFLIGHT
+
+    def job() -> None:
+        global _inflight
+        try:
+            ensure_thumbnail(sha, blob_key, media_type, ext)
+        except Exception:  # 单张失败不能拖垮上传，也不能让计数泄漏
+            log.exception("缩略图生成失败 sha=%s", sha[:12])
+        finally:
+            with _inflight_guard:
+                _inflight -= 1
+
+    if overloaded:
+        log.warning("缩略图队列已满（在飞 %d），本次改为同步生成", _inflight)
+        job()
+    else:
+        _executor.submit(job)
+    return key
+
+
+def queue_stats() -> dict:
+    """当前在飞任务数，用于健康检查与压测观察。"""
+    with _inflight_guard:
+        return {"inflight": _inflight, "max_inflight": _MAX_INFLIGHT,
+                "workers": _worker_count()}
 
 
 def rendition(sha: str, blob_key: str, media_type: str, ext: str, max_edge: int) -> Optional[bytes]:
