@@ -5,17 +5,20 @@
 """
 from __future__ import annotations
 
+import csv
 import io
 import ipaddress
 import json
+from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
 from fastapi import (Body, Depends, FastAPI, File, Form, HTTPException, Query,
                      Request, UploadFile)
 from fastapi.responses import (FileResponse, HTMLResponse, JSONResponse,
-                               PlainTextResponse, Response)
+                               PlainTextResponse, Response, StreamingResponse)
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 
 from . import __version__, ingest, search, standards, storage, thumbnails
 from .audit import log, now_iso
@@ -160,11 +163,20 @@ async def upload_assets(
     run_ai: bool = Form(True),
     user: dict = Depends(require_role("contributor")),
 ):
+    """批量上传。
+
+    入库是同步的重活（解码、抽元数据、算哈希、写库），直接放在 async 路由里
+    会把整个事件循环卡住——一个人传大图，所有人的请求都停在原地。这里把它
+    挪到线程池，多个上传才能真正并行处理；缩略图另由后台队列负责，不占用
+    这条请求。
+    """
     results = []
     for f in files:
         data = await f.read()
-        asset = ingest.ingest_stream(io.BytesIO(data), f.filename or "upload.bin",
-                                     user=user, run_ai=run_ai)
+        asset = await run_in_threadpool(
+            ingest.ingest_stream, io.BytesIO(data), f.filename or "upload.bin",
+            user=user, run_ai=run_ai,
+        )
         if not asset.get("duplicate"):
             log("asset.create", user=user, target_type="asset", target_id=asset["uuid"],
                 detail=asset["filename"], ip=client_ip(request))
@@ -179,16 +191,83 @@ def list_assets(
     q: str = "",
     media_type: Optional[str] = None,
     tag: Optional[str] = None,
+    tags: list[str] = Query(default=[]),
+    exclude_tags: list[str] = Query(default=[]),
     collection_id: Optional[int] = None,
     status: str = "active",
     sort: str = "newest",
     mode: str = "keyword",
-    limit: int = Query(60, le=200),
-    offset: int = 0,
+    # 分页参数在此声明式校验：越界由 FastAPI 直接返回 422，不让它进到 SQL。
+    limit: int = Query(60, ge=1, le=200),
+    offset: int = Query(0, ge=0),
     user: dict = Depends(require_user),
 ):
-    return search.search(q=q, media_type=media_type, tag=tag, collection_id=collection_id,
-                         status=status, sort=sort, mode=mode, limit=limit, offset=offset)
+    """素材列表。
+
+    各筛选条件取交集：关键词（FTS5）、媒体类型、标签全部命中（``tags``）、
+    标签任一排除（``exclude_tags``）、集合。只返回 ``active`` 素材。
+    """
+    return search.search(
+        q=q, media_type=media_type, tag=tag,
+        tags_all=tags, tags_none=exclude_tags,
+        collection_id=collection_id, status=status, sort=sort, mode=mode,
+        limit=limit, offset=offset,
+    )
+
+
+# 这条路由必须声明在 /api/assets/{uuid} 之前，否则 "export.csv" 会被当成
+# 素材 UUID 匹配进去，永远走不到导出逻辑。
+@app.get("/api/assets/export.csv")
+def export_assets_csv(
+    request: Request,
+    q: str = "",
+    media_type: Optional[str] = None,
+    tag: Optional[str] = None,
+    tags: list[str] = Query(default=[]),
+    exclude_tags: list[str] = Query(default=[]),
+    collection_id: Optional[int] = None,
+    status: str = "active",
+    sort: str = "newest",
+    user: dict = Depends(require_user),
+):
+    """把**全部匹配**导出为 CSV（不是当前页）。
+
+    与列表共用同一套筛选参数与同一个查询构建器，所以导出的行集合恒等于
+    列表逐页翻完的并集；行序也沿用列表排序，便于逐行比对。
+    """
+    rows = search.iter_export(
+        q=q, media_type=media_type, tag=tag,
+        tags_all=tags, tags_none=exclude_tags,
+        collection_id=collection_id, status=status, sort=sort,
+    )
+
+    columns = ["uuid", "title", "description", "filename", "media_type",
+               "mime_type", "size", "width", "height", "tags", "created_at"]
+
+    def generate():
+        # UTF-8 BOM：Excel 双击打开中文才不会乱码。csv 模块本身不写 BOM。
+        yield "\ufeff"
+        buf = io.StringIO()
+        writer = csv.DictWriter(buf, fieldnames=columns, extrasaction="ignore")
+        writer.writeheader()
+        yield buf.getvalue()
+        for row in rows:
+            buf.seek(0)
+            buf.truncate()
+            row = dict(row)
+            # 标签按名称排序后用 | 连接：逗号会与 CSV 分隔符冲突，| 不会。
+            row["tags"] = "|".join(row.get("tags") or [])
+            writer.writerow(row)
+            yield buf.getvalue()
+
+    log("asset.export", user=user, target_type="asset", detail="csv", ip=client_ip(request))
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    filename = f"keepstack-assets-{stamp}.csv"
+    return StreamingResponse(
+        generate(),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 def _get_asset_or_404(uuid: str) -> dict:
@@ -266,12 +345,16 @@ def asset_file(uuid: str, user: dict = Depends(require_user)):
 
 @app.get("/api/assets/{uuid}/thumb")
 def asset_thumb(uuid: str):
+    """列表缩略图。
+
+    正常情况下入库任务已经把文件生成好了，这里直接读盘。若文件还不存在
+    （刚入库的异步任务尚未完成，或进程重启导致任务丢失），就地补生成一次。
+    同一张图的并发请求由 per-key 锁串行化，只会真正生成一次。
+    """
     a = _get_asset_or_404(uuid)
-    key = a["thumb_key"] or thumbnails.ensure_thumbnail(
-        a["sha256"], a["storage_key"], a["media_type"], a["ext"])
+    key = a["thumb_key"] or thumbnails.thumb_cache_key(a["sha256"])
+    thumbnails.ensure_thumbnail(a["sha256"], a["storage_key"], a["media_type"], a["ext"])
     path = storage.thumb_path(key)
-    if not path.exists():
-        thumbnails.ensure_thumbnail(a["sha256"], a["storage_key"], a["media_type"], a["ext"])
     return FileResponse(path, media_type="image/jpeg")
 
 
@@ -362,11 +445,17 @@ def asset_metadata(uuid: str, user: dict = Depends(require_user)):
 # 标签
 # ---------------------------------------------------------------------------
 @app.get("/api/tags")
-def list_tags(user: dict = Depends(require_user)):
-    rows = get_conn().execute(
-        "SELECT t.name, COUNT(at.asset_id) c FROM tags t "
-        "LEFT JOIN asset_tags at ON at.tag_id = t.id GROUP BY t.name ORDER BY c DESC, t.name").fetchall()
-    return {"tags": [dict(r) for r in rows]}
+def list_tags(
+    q: str = "",
+    limit: int = Query(500, ge=1, le=2000),
+    user: dict = Depends(require_user),
+):
+    """去重后的标签清单，供前端可搜索选择器使用。
+
+    ``q`` 给定时按前缀过滤（大小写不敏感），敲 ``t`` 就只剩 ``t`` 开头的
+    标签。计数只统计 ``active`` 素材，避免把已删除素材的标签也算进去。
+    """
+    return search.list_tags(q=q, limit=limit)
 
 
 # ---------------------------------------------------------------------------
