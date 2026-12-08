@@ -41,7 +41,10 @@ FIXTURE_COUNT = 60
 @pytest.fixture(scope="module")
 def client():
     init_db()
-    quizdata.load_fixture(FIXTURE_COUNT, reset=True)
+    # force=True：本文件与 test_core 共用一个进程内的临时库，而 test_core 会
+    # 在同一个库里造真实素材。这里明确表示「我知道要清空，这是我自己的临时
+    # 库」；守卫存在的意义是防止误清真实数据库，而不是拦住测试。
+    quizdata.load_fixture(FIXTURE_COUNT, reset=True, force=True)
     with TestClient(app) as c:
         # 登录一次，模块内复用这个 token
         r = c.post("/api/auth/login", json={"username": "admin", "password": "admin"})
