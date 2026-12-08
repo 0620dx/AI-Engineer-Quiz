@@ -88,7 +88,7 @@
 
 | README 要求 | 实现 | 证据 |
 | --- | --- | --- |
-| 为关键行为补自动化测试 | 新增 `tests/test_query_export.py` 32 条，全部走 HTTP 层 | 56 passed / 2 skipped |
+| 为关键行为补自动化测试 | 新增 `tests/test_query_export.py` 34 条，全部走 HTTP 层 | 56 passed / 2 skipped（详见 §1.4） |
 | 覆盖组合筛选 | 单标签 / 多标签 / 排除 / 同含同排 / 去重 / 大小写 / 与关键词组合 / 集合 | 见上表各条 |
 | 覆盖多页结果 | 逐页翻完，断言并集等于全量且无重复 | `test_pagination_covers_every_row_exactly_once` |
 | 覆盖相同创建时间 | 4 条同 `created_at`，每页 1 条翻完全库 | `test_rows_with_identical_created_at_do_not_repeat_across_pages` |
@@ -134,7 +134,7 @@
 
 | 文件 | 改了什么 |
 | --- | --- |
-| `tests/test_query_export.py`（新增） | 32 条端到端测试：组合筛选、多页与同时间戳、导出（行数/行序/列头/引号/BOM/401/路由遮蔽/类型筛选）、改后即准、README 业务场景 |
+| `tests/test_query_export.py`（新增） | 34 条端到端测试：组合筛选、多页与同时间戳、导出（行数/行序/列头/引号/BOM/401/路由遮蔽/类型筛选）、改后即准、README 业务场景 |
 | `tests/test_core.py` | 随注释中文化做同步改动，断言不变 |
 | `scripts/bench_query.py`、`scripts/bench_upload.py`（新增） | 2 万条查询基准；20/50 并发上传基准 |
 
@@ -144,6 +144,78 @@
 | --- | --- |
 | 21 份 Markdown（`ARCHITECTURE.md`、`DESIGN.md`、`docs/**` 等） | 中文化；ARCHITECTURE 增补查询构建器、导出、缩略图异步化的说明 |
 | `SUBMISSION.md` | 本文件 |
+
+### 1.4 代码、自动化测试与测试数据（对应交付要求第 3 条）
+
+README 这一条要求三件事：**代码在哪、测试怎么跑、数据怎么造**。逐项给出可核对的坐标。
+
+#### ① 代码：每条需求落到哪个函数
+
+| 需求 | 入口（HTTP / 界面） | 文件 | 关键函数 |
+| --- | --- | --- | --- |
+| 组合筛选 | `GET /api/assets?q=&collection_id=&media_type=&tags=&exclude_tags=` | `keepstack/search.py` | `search()` → `_build_query()`、`_fts_query()` |
+| 排序分页 | 同一接口的 `sort` / `limit` / `offset` | `keepstack/search.py` | `_build_query()` 拼出的 `order_sql`、`_order_clause()` |
+| CSV 导出 | `GET /api/assets/export.csv`（同一组 query 参数） | `keepstack/app.py` → `keepstack/search.py` | `export_assets_csv()` → `iter_export()` → `_build_query()` |
+| 改后即准 | `PATCH /api/assets/{uuid}` | `keepstack/app.py` | 写入后同步 `reindex_fts()` |
+| 前端交互 | <http://127.0.0.1:8080> | `web/app.js` | `loadLibrary()`、`refreshTagList()` / `renderTagList()`、`switchView()`、`positionPicker()` |
+
+两点是结构性的，不是「两处代码写得一样」：
+
+- **列表（`search()`）、`total` 计数、CSV 导出（`iter_export()`）三条路径共用同一个 `_build_query()`**，返回 `{from_sql, where_sql, order_sql, params}`，参数严格按占位符出现顺序 append。分页与导出不可能漂移，原实现的参数错位也不可能复发。
+- **没有缓存层**，改完下一次查询直接读库，所以「改后即准」不需要额外失效逻辑。缩略图按内容 SHA 缓存，改标题不换文件，缓存不受影响。
+
+运行时依赖未增加，仍是 `fastapi` / `uvicorn` / `python-multipart` / `Pillow` 四个。
+
+#### ② 自动化测试：在哪个文件、覆盖了什么
+
+| 项 | 说明 |
+| --- | --- |
+| 文件 | `tests/test_query_export.py`（本次新增 **34 条**）、`tests/test_core.py`（原有 24 条，作回归） |
+| 层级 | 全部经 `TestClient` 打 HTTP。验收点是接口行为，直接测内部函数会漏掉路由声明顺序、鉴权依赖这类问题 |
+| 隔离 | 每个文件在导入时把 `config.data_dir` 指到独立临时目录并在结束时丢弃，互不污染，也不碰 `data/` |
+| 命令 | `KEEPSTACK_AI_ENABLED=false KEEPSTACK_OCR_ENABLED=false uv run pytest -q` |
+| 结果 | 收集 58 条 → **56 passed / 2 skipped** |
+| 跳过原因 | `test_local_clip_cross_modal_similarity`、`test_ocr_makes_image_text_searchable` 需要本地 CLIP 权重与 tesseract，属原有能力，与本次需求无关 |
+
+新 34 条的分布：
+
+| 需求 | 条数 | 代表用例 |
+| --- | --- | --- |
+| 组合筛选 | 10 | `test_multi_tag_inclusion_requires_all`、`test_exclude_tag_removes_any_match`、`test_include_and_exclude_the_same_tag_is_empty`、`test_duplicate_tags_do_not_change_the_result`、`test_tag_match_is_case_insensitive`、`test_deleted_assets_are_never_listed` |
+| 排序与分页 | 10 | `test_sort_by_time_with_and_without_keyword`（newest/oldest 两参数）、`test_pagination_covers_every_row_exactly_once`、`test_rows_with_identical_created_at_do_not_repeat_across_pages`、`test_invalid_pagination_returns_422`（四参数） |
+| CSV 导出 | 11 | `test_export_row_count_equals_total`、`test_export_row_order_matches_paged_list`、`test_export_quotes_commas_quotes_and_newlines`、`test_export_has_utf8_bom`、`test_export_is_not_shadowed_by_the_uuid_route` |
+| 改后即准 | 1 | `test_edits_show_up_in_both_list_and_export` |
+| 题目业务场景 | 1 | `test_readme_business_scenario`：集合 + harbor + approved + campaign − internal 四条件合跑，并断言导出同集 |
+| 关键词健壮性 | 1 | `test_special_characters_do_not_break_the_query`（`!!!` 不再 500） |
+
+#### ③ 测试数据：一份生成器，三种用法
+
+`keepstack/quizdata.py` 是唯一数据源，测试与手工演示共用，所以「测试里绿的」和「界面上看到的」是同一批素材。
+
+| 用途 | 调用方式 | 是否生成真实文件 | 特点 |
+| --- | --- | --- | --- |
+| 自动化测试 | `quizdata.load_fixture(60, force=True)` | 否，只写库 | 毫秒级建库，可反复重建；不含 blob，不能用来验缩略图 |
+| 手工演示 / 浏览器验收 | `python -m keepstack seed-quiz 60` → `seed_demo()` | 是，生成 PNG / PDF / MP4 | 界面能看缩略图、能下载 |
+| 性能基准 | `python scripts/bench_query.py 20000` | 否，写临时目录，跑完即弃 | 2 万素材 / 43337 条标签关系 |
+| 并发上传 | `python scripts/bench_upload.py 50` | 是，真走上传接口 | 不触碰 `data/` |
+
+生成器刻意构造的边界样本（这才是「可复现」的实际含义）：
+
+| 样本 | 用来验什么 |
+| --- | --- |
+| **4 条 `created_at` 完全相同** | `a.id` 兜底排序，翻页不重不漏 |
+| 标题含 `,` 与 `"` | CSV quoting 往返不截断 |
+| 描述含换行与中文 | BOM + quoting，Excel 打开不乱码 |
+| 1 条 `status='deleted'` | 列表与导出都排除非 active |
+| 同一素材重复标签、大小写混写 | 去重与大小写不敏感 |
+| `approved` / `campaign` / `internal` 组合 | README 业务场景 |
+| 三个按标签挂载的集合 | 集合筛选在干净环境可复现 |
+| image / document / video 混合 | 类型筛选与导出同步生效 |
+
+两点工程约束：
+
+- **幂等**：集合 uuid 由名称派生，`seed-quiz` 重复执行不会造出重复集合；重置时只删 `Quiz · %` 前缀的集合，不碰用户自己建的。
+- **防误清**：`load_fixture(reset=True)` 在目标库存在真实素材（`storage_key` 不以 `fixture/` 开头）时直接拒绝，必须显式 `force=True`。开发过程中曾因诊断脚本漏设 `KEEPSTACK_DATA_DIR` 洗掉演示库，这条守卫是事后补的。
 
 ---
 
@@ -194,7 +266,7 @@ uv run python scripts/bench_query.py 20000
 uv run python scripts/bench_upload.py 50
 ```
 
-测试数据来自 `keepstack/quizdata.py`，测试与手工演示共用同一份生成器。它专门构造了这些场景：标签包含/排除/同含同排、重复标签、**4 条 `created_at` 完全相同**的素材、标题含逗号与双引号、描述含换行与中文、一条 `status='deleted'`、混合 image/video/document、三个按标签挂载的演示集合（Harbor Program / Campaign Assets / Internal Only）。
+测试数据来自 `keepstack/quizdata.py`，与 §1.4 ③ 是同一份生成器：`load_fixture()` 供测试（只写库），`seed_demo()` 供手工演示（生成真实 PNG/PDF/MP4）。刻意构造的边界样本清单见该节，此处不再重复。
 
 手工验证路径（对应 README 的四条需求）：
 
