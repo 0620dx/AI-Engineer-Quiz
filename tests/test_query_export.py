@@ -349,3 +349,43 @@ def test_edits_show_up_in_both_list_and_export(client):
     assert rows[0]["title"] == marker
     assert rows[0]["description"] == "新的描述"
     assert "quiz-edited" in rows[0]["tags"]
+
+
+def test_export_respects_media_type_filter(client):
+    """素材类型筛选也要作用于导出。
+
+    README 单独提了「保留素材类型筛选，并将其应用于导出」——只测列表不算覆盖。
+    """
+    rows, _ = parse_csv(client.get("/api/assets/export.csv", params={"media_type": "video"}))
+    api_total = client.get("/api/assets", params={"media_type": "video", "limit": 1}).json()["total"]
+    assert rows, "演示数据里应当有视频素材"
+    assert len(rows) == api_total
+    assert all(r["media_type"] == "video" for r in rows)
+
+
+def test_readme_business_scenario(client):
+    """README 给的业务场景：集合内搜 harbor、同时带 approved 与 campaign、排除 internal。
+
+    这条把四个条件放在一起跑，顺带守住「演示数据里必须存在这样一个集合」——
+    否则场景在干净环境里没法复现，只能靠人手工挑数据。
+    """
+    conn = get_conn()
+    row = conn.execute("SELECT id FROM collections WHERE name = 'Quiz · Harbor Program'").fetchone()
+    assert row, "seed-quiz 应当生成 Harbor Program 集合"
+    params = {"q": "harbor", "collection_id": row["id"],
+              "tags": ["approved", "campaign"], "exclude_tags": ["internal"]}
+
+    got = set(ids(client, **params))
+    assert got, "场景必须命中素材，否则这条测试没有验证力"
+    for aid in got:
+        tags = {r["name"] for r in conn.execute(
+            "SELECT t.name FROM tags t JOIN asset_tags at ON at.tag_id = t.id WHERE at.asset_id = ?",
+            (aid,))}
+        assert {"approved", "campaign"} <= tags
+        assert "internal" not in tags
+
+    # 导出与列表是同一个结果集
+    rows, _ = parse_csv(client.get("/api/assets/export.csv", params=params))
+    listed = client.get("/api/assets", params={**params, "limit": 200}).json()["items"]
+    assert len(rows) == len(got) == len(listed)
+    assert {r["uuid"] for r in rows} == {i["uuid"] for i in listed}

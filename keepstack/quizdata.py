@@ -137,6 +137,8 @@ def load_fixture(count: int = 60, *, reset: bool = True, force: bool = False) ->
             c.execute("DELETE FROM assets")
             # 只清测试用的标签，保留用户自己加的（演示库里这两类会混在一起）
             c.execute("DELETE FROM tags")
+            # 同理只清演示集合，用户自己建的集合不动
+            c.execute("DELETE FROM collections WHERE name LIKE 'Quiz · %'")
 
     records = build_records(count)
     with transaction() as c:
@@ -166,7 +168,44 @@ def load_fixture(count: int = 60, *, reset: bool = True, force: bool = False) ->
                 (aid, r["title"], r["description"], f"{r['title']} (alt)",
                  f"{r['title'][:24].replace(' ', '_')}.{ext}", " ".join(r["tags"]), "", ""),
             )
+    _attach_demo_collections()
     return records
+
+
+# 题目给的业务场景是「在某个集合里搜 harbor，同时带 approved 与 campaign、排除
+# internal」。所以演示数据必须真的存在一个装着港口素材的集合，否则这条验收在新
+# 环境里没法复现（原 fixture 只写素材，不写集合）。
+DEMO_COLLECTIONS = (
+    ("Quiz · Harbor Program", "港口与航道项目的对外发布素材", "harbor"),
+    ("Quiz · Campaign Assets", "投放与审批中的活动素材", "campaign"),
+    ("Quiz · Internal Only", "内部留存，不对外发布", "internal"),
+)
+
+
+def _attach_demo_collections() -> None:
+    """按标签把素材挂进三个演示集合。
+
+    可重复执行：集合 uuid 由名称派生，关联走 ``INSERT OR IGNORE``，所以反复
+    跑 seed 不会造出重复集合，也不会重复挂同一条素材。
+    """
+    now = "2026-11-01T09:00:00+00:00"
+    with transaction() as c:
+        for name, desc, tag in DEMO_COLLECTIONS:
+            cuid = str(uuid.uuid5(uuid.NAMESPACE_URL, f"keepstack-quiz-collection-{name}"))
+            c.execute(
+                "INSERT OR IGNORE INTO collections (uuid, name, description, kind, created_at)"
+                " VALUES (?,?,?,'folder',?)",
+                (cuid, name, desc, now),
+            )
+            cid = c.execute("SELECT id FROM collections WHERE uuid = ?", (cuid,)).fetchone()["id"]
+            c.execute(
+                """INSERT OR IGNORE INTO collection_assets (collection_id, asset_id, added_at)
+                   SELECT ?, a.id, ? FROM assets a
+                   JOIN asset_tags at ON at.asset_id = a.id
+                   JOIN tags t ON t.id = at.tag_id
+                   WHERE t.name = ? AND a.status = 'active'""",
+                (cid, now, tag),
+            )
 
 
 def seed_demo(count: int = 60) -> int:
@@ -210,6 +249,8 @@ def seed_demo(count: int = 60) -> int:
                           (asset["id"], tid))
         ingest.reindex_fts(asset["id"])
         created += 1
+    # 集合要在素材与标签都落库之后挂，且复用同一套规则，保证 seed 与 fixture 一致
+    _attach_demo_collections()
     return created
 
 
