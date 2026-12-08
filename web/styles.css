@@ -221,6 +221,66 @@ button, input, select { font-family: inherit; font-size: inherit; }
 .toast.ok { border-color: var(--ok); }
 .toast.err { border-color: var(--danger); }
 
+/* ---------- 标签选择器（侧栏）----------
+   标签数量没有上限，所以不做平铺长列表：点开是一个带滚动条的小浮层，
+   内部有搜索框按前缀过滤。 */
+.tag-picker { position: relative; }
+.tag-picker-toggle {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--s1);
+  width: 100%; padding: 8px 10px; background: var(--base-1);
+  border: 1px solid var(--base-3); border-radius: var(--radius-sm);
+  color: var(--muted); cursor: pointer; text-align: left; font-size: 13px;
+}
+.tag-picker-toggle:hover, .tag-picker-toggle[aria-expanded="true"] { border-color: var(--accent); color: var(--text); }
+.tag-picker-toggle .caret { font-size: 10px; color: var(--muted); }
+.tag-picker-pop {
+  position: absolute; z-index: 40; top: calc(100% + 6px); left: 0; right: 0;
+  min-width: 240px; padding: var(--s1); display: flex; flex-direction: column; gap: 6px;
+  background: var(--base-1); border: 1px solid var(--base-3);
+  border-radius: var(--radius-sm); box-shadow: var(--shadow);
+}
+#tag-search {
+  width: 100%; padding: 7px 9px; border: 1px solid var(--base-3);
+  border-radius: 6px; background: var(--base-0); color: var(--text); font-size: 13px;
+}
+#tag-search:focus { outline: none; border-color: var(--accent); }
+.tag-list { max-height: 260px; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; }
+.tag-row { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 6px; font-size: 13px; }
+.tag-row:hover { background: var(--base-2); }
+.tag-row.is-in { background: var(--accent-dim); }
+.tag-row.is-in .tag-name { color: var(--accent); font-weight: 600; }
+.tag-row.is-out { background: rgba(199, 53, 83, 0.08); }
+.tag-row.is-out .tag-name { color: var(--danger); text-decoration: line-through; }
+.tag-row .tag-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tag-row .tag-count { flex: none; color: var(--muted); font-size: 11px; }
+.tag-row button {
+  flex: none; width: 22px; height: 22px; padding: 0; line-height: 1;
+  border: 1px solid var(--base-3); border-radius: 6px;
+  background: var(--base-1); color: var(--muted); cursor: pointer; font-size: 13px;
+}
+.tag-row button:hover { border-color: var(--accent); color: var(--accent); }
+.tag-row button.neg:hover { border-color: var(--danger); color: var(--danger); }
+.tag-list-foot { color: var(--muted); font-size: 11px; min-height: 14px; }
+.facet-group .hint { margin: 6px 0 0; color: var(--muted); font-size: 11px; }
+
+/* ---------- 生效条件 chips ---------- */
+.filter-bar { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; margin-bottom: var(--s2); }
+.filter-label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip.has-btn { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; font-size: 13px; }
+.chip.has-btn::after { content: none; }
+.chip.has-btn button { border: 0; background: transparent; color: inherit; cursor: pointer; padding: 0; line-height: 1; font-size: 15px; opacity: .65; }
+.chip.has-btn button:hover { opacity: 1; }
+.chip.exclude { background: rgba(199, 53, 83, 0.10); color: var(--danger); }
+.chip.neutral { background: var(--base-2); color: var(--text); }
+.btn-link { border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 13px; text-decoration: underline; padding: 0; }
+.btn-link:hover { color: var(--text); }
+
+/* ---------- 分页 ---------- */
+.pager { display: flex; align-items: center; justify-content: center; gap: var(--s2); margin-top: var(--s3); padding-bottom: var(--s4); }
+#page-info { color: var(--muted); font-size: 13px; min-width: 200px; text-align: center; }
+.pager button:disabled { opacity: .4; cursor: default; }
+
 @media (max-width: 880px) {
   .topbar { grid-template-columns: 1fr; gap: var(--s2); }
   .layout { grid-template-columns: 1fr; }

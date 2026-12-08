@@ -61,8 +61,24 @@
             <ul id="facet-media"></ul>
           </div>
           <div class="facet-group">
-            <h4>Top tags</h4>
-            <ul id="facet-tags"></ul>
+            <h4>Tags</h4>
+            <!-- 标签数量没有上限，所以这里不是一张平铺的长列表，而是一个
+                 可搜索的下拉选择器：点开是带滚动条的小窗口，敲字母按前缀
+                 过滤，每行两个按钮分别加入「包含」与「排除」。 -->
+            <div class="tag-picker">
+              <button id="tag-picker-toggle" class="tag-picker-toggle" type="button"
+                      aria-haspopup="listbox" aria-expanded="false">
+                <span id="tag-picker-label">Filter by tag…</span>
+                <span class="caret">▾</span>
+              </button>
+              <div id="tag-picker-pop" class="tag-picker-pop hidden">
+                <input id="tag-search" type="text" placeholder="Type to filter, e.g. t"
+                       autocomplete="off" spellcheck="false">
+                <div id="tag-list" class="tag-list" role="listbox"></div>
+                <div id="tag-list-foot" class="tag-list-foot"></div>
+              </div>
+            </div>
+            <p class="hint">+ include · − exclude</p>
           </div>
         </div>
       </aside>
@@ -72,17 +88,28 @@
           <div class="view-head">
             <h2 id="result-title">Library</h2>
             <div class="view-controls">
-              <span id="active-filter" class="chip hidden"></span>
               <select id="sort">
                 <option value="newest">Newest</option>
                 <option value="oldest">Oldest</option>
                 <option value="name">Name</option>
                 <option value="largest">Largest</option>
               </select>
+              <button id="btn-export" class="btn btn-ghost" type="button">Export CSV</button>
             </div>
           </div>
+          <!-- 生效中的条件全部收敛成一行 chips：单个可删，也能一键清空。 -->
+          <div id="filter-bar" class="filter-bar hidden">
+            <span class="filter-label">Filters</span>
+            <div id="filter-chips" class="chips"></div>
+            <button id="btn-clear-filters" class="btn-link" type="button">Clear all</button>
+          </div>
           <div id="grid" class="grid"></div>
-          <div id="empty" class="empty hidden">No assets yet. Click Upload to get started.</div>
+          <div id="empty" class="empty hidden">No assets match these filters.</div>
+          <div id="pager" class="pager hidden">
+            <button id="page-prev" class="btn btn-ghost" type="button">Previous</button>
+            <span id="page-info"></span>
+            <button id="page-next" class="btn btn-ghost" type="button">Next</button>
+          </div>
         </div>
 
         <div id="view-collections" class="view hidden">

@@ -2,7 +2,9 @@
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const state = { token: localStorage.getItem("keepstack_token"), user: null,
-  q: "", mode: "keyword", media: null, tag: null, sort: "newest", collection: null };
+  q: "", mode: "keyword", media: null, sort: "newest",
+  tagsInclude: [], tagsExclude: [], collection: null, collectionName: null,
+  page: 0 };
 
 // ---------- 接口请求封装 ----------
 async function api(path, opts = {}) {
@@ -72,47 +74,263 @@ $$(".nav-item").forEach(btn => btn.addEventListener("click", () => {
 }));
 
 // ---------- 素材库 / 搜索与筛选 ----------
+const PAGE_SIZE = 24;
 let searchTimer;
-$("#search").addEventListener("input", (e) => { state.q = e.target.value; clearTimeout(searchTimer); searchTimer = setTimeout(loadLibrary, 250); });
-$("#search-mode").addEventListener("change", (e) => { state.mode = e.target.value; loadLibrary(); });
-$("#sort").addEventListener("change", (e) => { state.sort = e.target.value; loadLibrary(); });
-$("#active-filter").addEventListener("click", () => { state.media = null; state.tag = null; state.collection = null; loadLibrary(); });
+let loadSeq = 0;        // 请求序号：只认最新一次请求的结果
+let inflight = null;    // 上一次列表请求的 AbortController
+
+$("#search").addEventListener("input", (e) => {
+  state.q = e.target.value; state.page = 0;
+  clearTimeout(searchTimer); searchTimer = setTimeout(loadLibrary, 250);
+});
+$("#search-mode")?.addEventListener("change", (e) => { state.mode = e.target.value; state.page = 0; loadLibrary(); });
+$("#sort").addEventListener("change", (e) => { state.sort = e.target.value; state.page = 0; loadLibrary(); });
+
+function buildParams({ paged = true } = {}) {
+  const p = new URLSearchParams({ sort: state.sort });
+  if (paged) { p.set("limit", String(PAGE_SIZE)); p.set("offset", String(state.page * PAGE_SIZE)); }
+  if (state.q) p.set("q", state.q);
+  if (state.mode && state.mode !== "keyword") p.set("mode", state.mode);
+  if (state.media) p.set("media_type", state.media);
+  if (state.collection) p.set("collection_id", state.collection);
+  // 重复的 tags= / exclude_tags= 由后端聚合成「全部命中」与「任一排除」
+  state.tagsInclude.forEach((t) => p.append("tags", t));
+  state.tagsExclude.forEach((t) => p.append("exclude_tags", t));
+  return p;
+}
 
 async function loadLibrary() {
-  const p = new URLSearchParams({ q: state.q, sort: state.sort, mode: state.mode, limit: "120" });
-  if (state.media) p.set("media_type", state.media);
-  if (state.tag) p.set("tag", state.tag);
-  if (state.collection) p.set("collection_id", state.collection);
-  const data = await api("/api/assets?" + p.toString());
-  renderFacets(data.facets);
-  renderGrid(data.items, data.total);
-  const filt = state.media || (state.tag ? "#" + state.tag : null) || (state.collection ? "collection" : null);
-  $("#active-filter").classList.toggle("hidden", !filt);
-  if (filt) $("#active-filter").textContent = filt;
+  const seq = ++loadSeq;
+  // 条件切得快时，慢的旧请求会晚到并把新结果覆盖掉。这里直接中止旧请求，
+  // 并且用序号兜住「已经发出但拦不住」的情况。
+  if (inflight) inflight.abort();
+  const ctrl = new AbortController();
+  inflight = ctrl;
+
+  try {
+    const data = await api("/api/assets?" + buildParams().toString(), { signal: ctrl.signal });
+    if (seq !== loadSeq) return;
+    renderMediaFacets(data.facets);
+    renderGrid(data.items, data.total);
+    renderChips();
+    renderPager(data.total);
+  } catch (err) {
+    if (err?.name === "AbortError" || seq !== loadSeq) return;
+    // 旧代码没有这一步：任何接口异常都变成未捕获的 Promise 拒绝，界面停在
+    // 上一次的状态，用户只会觉得「点了没反应」。
+    renderLibraryError(err);
+  } finally {
+    if (seq === loadSeq) inflight = null;
+  }
+}
+
+function renderLibraryError(err) {
+  $("#result-title").textContent = "Library";
+  $("#grid").innerHTML = `<p class="error">Failed to load: ${esc(err?.message || String(err))}</p>`;
+  $("#empty").classList.add("hidden");
+  $("#pager").classList.add("hidden");
+  $("#filter-bar").classList.toggle("hidden", countFilters() === 0);
 }
 
 function renderGrid(items, total) {
-  $("#result-title").textContent = state.q ? `Results (${total})` : `Library (${total})`;
+  const hasFilters = countFilters() > 0;
+  $("#result-title").textContent = hasFilters ? `Results (${total})` : `Library (${total})`;
   $("#empty").classList.toggle("hidden", items.length > 0);
-  $("#grid").innerHTML = items.map(a => `
+  $("#grid").innerHTML = items.map((a) => `
     <div class="card" data-uuid="${a.uuid}">
       <img class="thumb" loading="lazy" src="/api/assets/${a.uuid}/thumb" alt="${esc(a.alt_text || a.title)}">
       <div class="meta">
         <span class="title" title="${esc(a.title)}">${esc(a.title)}</span>
-        <span class="sub"><span class="badge">${a.media_type}</span><span>${fmtBytes(a.size)}</span></span>
+        <span class="sub"><span class="badge">${esc(a.media_type)}</span><span>${fmtBytes(a.size)}</span></span>
       </div>
     </div>`).join("");
-  $$("#grid .card").forEach(c => c.addEventListener("click", () => openAsset(c.dataset.uuid)));
+  $$("#grid .card").forEach((c) => c.addEventListener("click", () => openAsset(c.dataset.uuid)));
 }
 
-function renderFacets(facets) {
-  $("#facet-media").innerHTML = (facets.media_types || []).map(m =>
-    `<li class="${state.media===m.value?'active':''}" data-media="${m.value}"><span>${m.value}</span><span class="count">${m.count}</span></li>`).join("");
-  $("#facet-tags").innerHTML = (facets.tags || []).slice(0, 18).map(t =>
-    `<li class="${state.tag===t.value?'active':''}" data-tag="${esc(t.value)}"><span>${esc(t.value)}</span><span class="count">${t.count}</span></li>`).join("");
-  $$("#facet-media li").forEach(li => li.addEventListener("click", () => { state.media = state.media===li.dataset.media?null:li.dataset.media; loadLibrary(); }));
-  $$("#facet-tags li").forEach(li => li.addEventListener("click", () => { state.tag = state.tag===li.dataset.tag?null:li.dataset.tag; loadLibrary(); }));
+function countFilters() {
+  return (state.q ? 1 : 0) + (state.media ? 1 : 0) + (state.collection ? 1 : 0)
+    + state.tagsInclude.length + state.tagsExclude.length;
 }
+
+function renderMediaFacets(facets) {
+  $("#facet-media").innerHTML = (facets.media_types || []).map((m) =>
+    `<li class="${state.media === m.value ? "active" : ""}" data-media="${esc(m.value)}"><span>${esc(m.value)}</span><span class="count">${m.count}</span></li>`).join("");
+  $$("#facet-media li").forEach((li) => li.addEventListener("click", () => {
+    state.media = state.media === li.dataset.media ? null : li.dataset.media;
+    state.page = 0;
+    loadLibrary();
+  }));
+}
+
+// ---------- 生效条件 chips ----------
+function filterItems() {
+  const items = [];
+  if (state.q) items.push({ kind: "q", label: `“${state.q}”`, value: state.q, cls: "neutral" });
+  if (state.collection) items.push({ kind: "collection", label: state.collectionName || "collection", value: String(state.collection), cls: "neutral" });
+  if (state.media) items.push({ kind: "media", label: state.media, value: state.media, cls: "neutral" });
+  state.tagsInclude.forEach((t) => items.push({ kind: "in", label: "+" + t, value: t, cls: "" }));
+  state.tagsExclude.forEach((t) => items.push({ kind: "out", label: "−" + t, value: t, cls: "exclude" }));
+  return items;
+}
+
+function renderChips() {
+  const items = filterItems();
+  $("#filter-bar").classList.toggle("hidden", items.length === 0);
+  $("#filter-chips").innerHTML = items.map((it) =>
+    `<span class="chip has-btn ${it.cls}" data-kind="${it.kind}" data-value="${esc(it.value)}">${esc(it.label)}<button type="button" title="remove">×</button></span>`).join("");
+  $$("#filter-chips .chip button").forEach((btn) => btn.addEventListener("click", () => {
+    const chip = btn.closest(".chip");
+    removeFilter(chip.dataset.kind, chip.dataset.value);
+  }));
+}
+
+function removeFilter(kind, value) {
+  if (kind === "q") { state.q = ""; $("#search").value = ""; }
+  else if (kind === "collection") { state.collection = null; state.collectionName = null; }
+  else if (kind === "media") state.media = null;
+  else if (kind === "in") state.tagsInclude = state.tagsInclude.filter((t) => t !== value);
+  else if (kind === "out") state.tagsExclude = state.tagsExclude.filter((t) => t !== value);
+  state.page = 0;
+  loadLibrary();
+  if (kind === "in" || kind === "out") renderTagList(lastTags, lastTagTotal, $("#tag-search").value.trim());
+}
+
+$("#btn-clear-filters").addEventListener("click", () => {
+  state.q = ""; $("#search").value = "";
+  state.media = null; state.collection = null; state.collectionName = null;
+  state.tagsInclude = []; state.tagsExclude = []; state.page = 0;
+  loadLibrary();
+  renderTagList(lastTags, lastTagTotal, $("#tag-search").value.trim());
+});
+
+// ---------- 分页 ----------
+function renderPager(total) {
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  if (state.page > pages - 1) state.page = pages - 1;
+  $("#pager").classList.toggle("hidden", total === 0);
+  $("#page-prev").disabled = state.page <= 0;
+  $("#page-next").disabled = state.page >= pages - 1;
+  $("#page-info").textContent = `Page ${state.page + 1} / ${pages} · ${total} assets`;
+}
+
+$("#page-prev").addEventListener("click", () => { if (state.page > 0) { state.page -= 1; loadLibrary(); } });
+$("#page-next").addEventListener("click", () => { state.page += 1; loadLibrary(); });
+
+// ---------- 标签选择器 ----------
+// 标签数量没有上限，所以不做平铺长列表：点开是带滚动条的小窗口，敲字母
+// 按前缀过滤（走后端 LIKE 前缀查询，标签上万也不卡）。
+let tagTimer;
+let tagSeq = 0;
+let lastTags = [];
+let lastTagTotal = 0;
+
+function pickerOpen() { return !$("#tag-picker-pop").classList.contains("hidden"); }
+
+function setPickerOpen(open) {
+  $("#tag-picker-pop").classList.toggle("hidden", !open);
+  $("#tag-picker-toggle").setAttribute("aria-expanded", String(open));
+  if (open) { $("#tag-search").focus(); refreshTagList(); }
+}
+
+$("#tag-picker-toggle").addEventListener("click", (e) => { e.stopPropagation(); setPickerOpen(!pickerOpen()); });
+$("#tag-picker-pop").addEventListener("click", (e) => e.stopPropagation());
+document.addEventListener("click", () => { if (pickerOpen()) setPickerOpen(false); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && pickerOpen()) setPickerOpen(false); });
+
+$("#tag-search").addEventListener("input", () => {
+  clearTimeout(tagTimer);
+  tagTimer = setTimeout(refreshTagList, 180);
+});
+
+async function refreshTagList() {
+  const seq = ++tagSeq;
+  const q = $("#tag-search").value.trim();
+  try {
+    const data = await api("/api/tags?" + new URLSearchParams({ q, limit: "500" }).toString());
+    if (seq !== tagSeq) return;
+    lastTags = data.tags || [];
+    lastTagTotal = data.total || 0;
+    renderTagList(lastTags, lastTagTotal, q);
+  } catch (err) {
+    $("#tag-list").innerHTML = `<p class="error">${esc(err?.message || String(err))}</p>`;
+  }
+}
+
+function renderTagList(tags, total, q) {
+  if (!tags.length) {
+    $("#tag-list").innerHTML = `<p class="muted">${q ? "No tag matches “" + esc(q) + "”" : "No tags yet"}</p>`;
+  } else {
+    $("#tag-list").innerHTML = tags.map((t) => {
+      const inc = state.tagsInclude.includes(t.value);
+      const exc = state.tagsExclude.includes(t.value);
+      return `<div class="tag-row ${inc ? "is-in" : ""} ${exc ? "is-out" : ""}" data-tag="${esc(t.value)}">
+        <span class="tag-name" title="${esc(t.value)}">${esc(t.value)}</span>
+        <span class="tag-count">${t.count}</span>
+        <button type="button" data-act="in" title="Include this tag">+</button>
+        <button type="button" data-act="out" class="neg" title="Exclude this tag">−</button>
+      </div>`;
+    }).join("");
+    $$("#tag-list .tag-row button").forEach((btn) => btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleTag(btn.closest(".tag-row").dataset.tag, btn.dataset.act);
+    }));
+  }
+  $("#tag-list-foot").textContent = q
+    ? `showing ${tags.length} of ${total} tags`
+    : `${total} tags`;
+  updatePickerLabel();
+}
+
+function toggleTag(name, act) {
+  if (act === "in") {
+    if (state.tagsInclude.includes(name)) state.tagsInclude = state.tagsInclude.filter((t) => t !== name);
+    else {
+      state.tagsInclude = [...state.tagsInclude, name];
+      // 同一标签同时「包含」与「排除」结果必然为空，所以加入一侧就从另一侧移除
+      state.tagsExclude = state.tagsExclude.filter((t) => t !== name);
+    }
+  } else if (state.tagsExclude.includes(name)) {
+    state.tagsExclude = state.tagsExclude.filter((t) => t !== name);
+  } else {
+    state.tagsExclude = [...state.tagsExclude, name];
+    state.tagsInclude = state.tagsInclude.filter((t) => t !== name);
+  }
+  state.page = 0;
+  renderTagList(lastTags, lastTagTotal, $("#tag-search").value.trim());
+  loadLibrary();
+}
+
+function updatePickerLabel() {
+  const inc = state.tagsInclude.length;
+  const exc = state.tagsExclude.length;
+  $("#tag-picker-label").textContent = (inc + exc) === 0
+    ? "Filter by tag…"
+    : `${inc} included · ${exc} excluded`;
+}
+
+// ---------- 导出 CSV ----------
+$("#btn-export").addEventListener("click", async () => {
+  const btn = $("#btn-export");
+  const original = btn.textContent;
+  btn.disabled = true; btn.textContent = "Exporting…";
+  try {
+    // 导出的是「全部匹配」，不带分页参数，与列表共用同一套筛选条件
+    const res = await api("/api/assets/export.csv?" + buildParams({ paged: false }).toString());
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `keepstack-assets-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a); a.click(); a.remove();
+    URL.revokeObjectURL(url);
+    toast("CSV exported");
+  } catch (err) {
+    if (err?.message === "unauthorised") return;
+    toast("Export failed: " + (err?.message || String(err)), "error");
+  } finally {
+    btn.disabled = false; btn.textContent = original;
+  }
+});
 
 // ---------- 素材详情抽屉 ----------
 const drawer = $("#drawer");
@@ -243,7 +461,10 @@ async function loadCollections() {
     `<div class="collection-card" data-id="${c.id}"><span class="n">${esc(c.name)}</span><span class="muted">${c.asset_count} assets</span><span class="muted">${esc(c.description||"")}</span></div>`).join("")
     || '<p class="muted">No collections yet.</p>';
   $$("#collection-list .collection-card").forEach(card => card.addEventListener("click", () => {
-    state.collection = card.dataset.id; state.media = null; state.tag = null;
+    state.collection = card.dataset.id;
+    state.collectionName = card.querySelector(".n")?.textContent || "collection";
+    state.media = null;
+    state.tagsInclude = []; state.tagsExclude = []; state.page = 0;
     $$(".nav-item").forEach(b => b.classList.remove("active"));
     $('.nav-item[data-view="library"]').classList.add("active");
     $$(".view").forEach(v => v.classList.add("hidden")); $("#view-library").classList.remove("hidden");
