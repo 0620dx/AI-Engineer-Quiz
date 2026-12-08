@@ -11,7 +11,7 @@
 | Fork | <https://github.com/0620dx/AI-Engineer-Quiz>（公开仓库，`fork: true`） |
 | 分支 | `feature/quiz-filter-sort-export` |
 | 基线 | `main` @ `3aa137c`（收到题目时的版本；在其上开分支，未重新初始化仓库） |
-| 提交数 | 14 个，按开发顺序，未 squash / amend / rebase（完整列表见 §8） |
+| 提交数 | 见 §8 完整列表；按开发顺序，未 squash / amend / rebase |
 | 最终提交 | 分支 HEAD；`git rev-parse HEAD` 可复核，SHA 随提交邮件给出 |
 
 ### 1.1 与 README 逐条对照
@@ -21,7 +21,7 @@
 | README 要求 | 实现 | 证据 |
 | --- | --- | --- |
 | Fork 仓库、从收到题目时的版本建工作分支、不重新初始化 | 在 fork 上直接从 `3aa137c` 开分支，`.git` 保留完整上游历史 | `git log --oneline main..HEAD` |
-| 按实际开发过程提交、保留上游和作业历史 | 12 次提交都留在分支上，第一条修的是登录阻塞缺陷 | §8 |
+| 按实际开发过程提交、保留上游和作业历史 | 每次改动单独提交，第一条修的是登录阻塞缺陷；上游 `3aa137c` 之前的提交原样保留 | §8 |
 | 不 squash / amend / rebase | 只用新提交修正旧提交（`bf46a28` 就是给前一提交的测试补 `force=True`） | — |
 
 **功能 1 · 组合筛选**
