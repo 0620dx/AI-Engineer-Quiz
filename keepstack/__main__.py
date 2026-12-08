@@ -20,6 +20,17 @@ def main() -> None:
         from .seed import run_seed
         run_seed()
         return
+    if len(sys.argv) > 1 and sys.argv[1] == "seed-quiz":
+        # 题目场景数据：港口素材的审批与投放。默认 60 条，可传数量：
+        #   python -m keepstack seed-quiz 20000
+        from .quizdata import seed_demo
+
+        count = 60
+        if len(sys.argv) > 2 and sys.argv[2].isdigit():
+            count = int(sys.argv[2])
+        made = seed_demo(count)
+        print(f"已生成题目场景数据 {made} 条（含港口 / approved / campaign / internal 标签）。")
+        return
     if len(sys.argv) > 1 and sys.argv[1] == "reindex":
         from . import vision
         from .db import get_conn, init_db
