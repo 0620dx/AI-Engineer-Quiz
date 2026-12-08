@@ -1,9 +1,8 @@
-"""Thumbnail and on-the-fly rendition generation.
+"""缩略图与按需渲染。
 
-Images get a real downscaled thumbnail. Everything else gets a tasteful
-generated placeholder card (media-type glyph) so the asset grid stays
-visually consistent without shelling out to ffmpeg/ghostscript. Renditions
-are produced on demand and cached in the content-addressable thumb store.
+图片生成真实的降采样缩略图；其余类型生成一张带类型图标的占位卡片，这样
+素材网格视觉统一，也不用去调 ffmpeg / ghostscript。渲染结果按需生成，并
+缓存在内容寻址的缩略图目录里。
 """
 from __future__ import annotations
 
@@ -63,7 +62,7 @@ def make_thumbnail(blob: Path, media_type: str, ext: str, max_edge: int = THUMB_
 
 
 def ensure_thumbnail(sha: str, blob_key: str, media_type: str, ext: str) -> str:
-    """Generate (if needed) and cache a grid thumbnail. Returns its key."""
+    """生成并缓存列表用的缩略图（已存在则跳过），返回其缓存键。"""
     key = f"{sha[:2]}/{sha[2:4]}/{sha}_thumb.jpg"
     out = storage.thumb_path(key)
     if not out.exists():
@@ -74,7 +73,7 @@ def ensure_thumbnail(sha: str, blob_key: str, media_type: str, ext: str) -> str:
 
 
 def rendition(sha: str, blob_key: str, media_type: str, ext: str, max_edge: int) -> Optional[bytes]:
-    """On-the-fly resized rendition (cached). Images only."""
+    """按需生成的缩放图（带缓存）；仅对图片有效。"""
     if media_type != "image":
         return None
     key = f"{sha[:2]}/{sha[2:4]}/{sha}_{max_edge}.jpg"
@@ -181,7 +180,7 @@ def iiif_rendition(
     size: str,
     rotation: str,
 ) -> Optional[bytes]:
-    """IIIF Image API level-2 region, size, and rotation rendition."""
+    """按 IIIF Image API level-2 生成区域、尺寸与旋转的组合渲染。"""
     if media_type != "image":
         return None
 

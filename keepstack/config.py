@@ -1,8 +1,8 @@
-"""Runtime configuration.
+"""运行时配置。
 
-Everything is environment-driven with safe local defaults so a fresh
-checkout runs with zero configuration. Point ``KEEPSTACK_DATA_DIR`` somewhere
-persistent for real deployments.
+全部来自环境变量，并带安全的本地默认值，所以刚克隆下来不用配任何东西就能
+跑起来。真实部署时把 ``KEEPSTACK_DATA_DIR`` 指到持久化目录即可——注意它
+是相对「启动时的当前目录」解析的，换个目录启动就会得到一份全新的空库。
 """
 from __future__ import annotations
 
@@ -25,37 +25,37 @@ class Config:
         self.thumb_dir = self.data_dir / "thumbnails"
         self.cache_dir = self.data_dir / "cache"
 
-        # Auth
+        # 认证
         self.secret_key = os.environ.get("KEEPSTACK_SECRET_KEY", "")
         self.token_ttl_hours = int(os.environ.get("KEEPSTACK_TOKEN_TTL_HOURS", "168"))
 
-        # Login throttling: lock out after N failures within the window, both
-        # per (username, ip) and per ip. Trusted proxies let client_ip honour
-        # X-Forwarded-For; without them the direct peer address is used.
+        # 登录限流：窗口期内失败 N 次即锁定，per (用户名, IP) 与 per IP 两个维度
+        # 同时生效。配置了可信代理时 client_ip 才会采信 X-Forwarded-For，否则
+        # 一律用直连对端地址。
         self.login_max_attempts = int(os.environ.get("KEEPSTACK_LOGIN_MAX_ATTEMPTS", "5"))
         self.login_max_attempts_per_ip = int(os.environ.get("KEEPSTACK_LOGIN_MAX_ATTEMPTS_PER_IP", "20"))
         self.login_lockout_seconds = int(os.environ.get("KEEPSTACK_LOGIN_LOCKOUT_SECONDS", "300"))
         self.trusted_proxies = [p.strip() for p in
                                 os.environ.get("KEEPSTACK_TRUSTED_PROXIES", "").split(",") if p.strip()]
 
-        # Bootstrap admin (only used the first time the DB is created)
+        # 初始管理员（只在数据库首次创建时用一次）
         self.admin_user = os.environ.get("KEEPSTACK_ADMIN_USER", "admin")
         self.admin_password = os.environ.get("KEEPSTACK_ADMIN_PASSWORD", "admin")
 
-        # Uploads
+        # 上传
         self.max_upload_mb = int(os.environ.get("KEEPSTACK_MAX_UPLOAD_MB", "1024"))
 
-        # Optional OCR via the Tesseract binary (used only when installed).
+        # 可选 OCR：调用系统里的 tesseract 可执行文件（装了才生效）。
         self.ocr_enabled = _env_bool("KEEPSTACK_OCR_ENABLED", True)
 
-        # Optional AI provider. When unset, Keepstack runs fully offline with
-        # deterministic local fallbacks; nothing breaks.
+        # 可选 AI 厂商。不配置时 Keepstack 完全离线运行，走确定性的本地兜底，
+        # 不会有任何功能不可用。
         self.ai_enabled = _env_bool("KEEPSTACK_AI_ENABLED", False)
         self.ai_provider = os.environ.get("KEEPSTACK_AI_PROVIDER", "local")
         self.groq_api_key = os.environ.get("GROQ_API_KEY", "")
         self.cohere_api_key = os.environ.get("COHERE_API_KEY", "")
 
-        # Instance identity (used in OAI-PMH / IIIF base URLs)
+        # 实例标识（用于拼接 OAI-PMH / IIIF 里的绝对地址）
         self.base_url = os.environ.get("KEEPSTACK_BASE_URL", "http://localhost:8000")
         self.repository_name = os.environ.get("KEEPSTACK_REPOSITORY_NAME", "Keepstack Repository")
         self.admin_email = os.environ.get("KEEPSTACK_ADMIN_EMAIL", "admin@example.org")

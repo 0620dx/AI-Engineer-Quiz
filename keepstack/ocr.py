@@ -1,8 +1,7 @@
-"""Optional OCR through the Tesseract command-line tool.
+"""可选的 OCR：调用系统里的 Tesseract 命令行。
 
-Keepstack shells out to the ``tesseract`` binary when it is installed, so
-this adds no Python dependencies. When the binary is absent every function
-degrades to a quiet no-op and ingest continues unaffected.
+装了 ``tesseract`` 可执行文件时，Keepstack 直接起子进程调用它，因此不增加
+任何 Python 依赖。没装时所有函数都静默不做事，入库流程照常继续。
 """
 from __future__ import annotations
 
@@ -20,7 +19,7 @@ def available() -> bool:
 
 
 def extract_text(path: Path, timeout: int = 30) -> str:
-    """Run Tesseract over an image and return whitespace-normalised text."""
+    """对图片跑一次 Tesseract，返回把空白归一化之后的文本。"""
     if not available():
         return ""
     try:

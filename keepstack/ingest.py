@@ -1,11 +1,9 @@
-"""The ingest pipeline.
+"""入库流水线。
 
-One function, ``ingest_stream``, takes raw bytes and a filename and runs the
-full intake: content-addressable store + dedup, technical metadata
-extraction (EXIF/IPTC/XMP), thumbnail generation, descriptive-field
-seeding, optional AI enrichment, embedding for semantic search, and
-full-text indexing. Everything an asset needs to be findable is computed
-here, once, at upload time.
+只有一个入口 ``ingest_stream``：接收原始字节和文件名，跑完整条入库流程——
+内容寻址存储 + 去重、技术元数据抽取（EXIF/IPTC/XMP）、缩略图生成、描述
+字段初值、可选 AI 增强、语义向量、全文索引。素材之所以能被检索到，全部
+在这里一次性算好。
 """
 from __future__ import annotations
 
@@ -33,7 +31,7 @@ def _set_tags(conn, asset_id: int, tags: list[tuple[str, float]], source: str) -
 
 
 def reindex_fts(asset_id: int) -> None:
-    """Rebuild the FTS row for an asset from its current state."""
+    """按素材当前状态重建它的 FTS 行（标题/描述/标签/元数据都会被重写）。"""
     conn = get_conn()
     a = conn.execute("SELECT * FROM assets WHERE id = ?", (asset_id,)).fetchone()
     if not a:
@@ -76,8 +74,8 @@ def reindex_embedding(asset_id: int) -> None:
     text = " ".join(filter(None, [a["title"], a["description"], a["alt_text"], a["filename"], " ".join(tags)]))
     vec = None
     if a["media_type"] == "image":
-        # Prefer a visual embedding when the local model is installed: text
-        # queries then match image content directly in the shared CLIP space.
+        # 视觉向量优先：装好本地模型时，文本查询可以直接命中图片内容
+        # （两者共享同一个 CLIP 向量空间）
         vec = ai.embed_image(storage.blob_path(a["storage_key"]))
     if vec is None:
         vec = ai.embed(text or a["filename"])
@@ -101,7 +99,7 @@ def ingest_stream(
         "SELECT * FROM assets WHERE sha256 = ? AND status != 'deleted'", (sha,)
     ).fetchone()
     if existing:
-        # Blob-level dedup surfaced an identical asset already in the catalog.
+        # 字节级去重命中：库里已有完全相同的素材，直接复用
         out = dict(existing)
         out["duplicate"] = True
         return out
@@ -155,7 +153,7 @@ def ingest_stream(
                 kws = [kws]
             _set_tags(conn, asset_id, [(k, 1.0) for k in kws], "embedded")
 
-    # AI enrichment (image only) after the row exists.
+    # AI 增强（仅图片）放在行落库之后做，失败也不影响素材可用性
     if run_ai and meta["media_type"] == "image":
         enr = ai.enrich_image(blob, meta["mime"])
         with transaction() as conn:

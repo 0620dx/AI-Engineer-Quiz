@@ -1,9 +1,8 @@
-"""Tamper-evident-ish audit logging.
+"""基本防篡改的审计日志。
 
-Every state-changing action is recorded with who, what, when, and from
-where. Government and records-management deployments treat a complete,
-queryable audit trail as table stakes, so Keepstack writes one for free on
-every mutating endpoint.
+每个会改变状态的请求都记下「谁、做了什么、作用于什么、何时、从哪个 IP」。
+政企与档案类部署把“完整可查的审计链路”当作硬性门槛，所以 Keepstack 在
+每个写操作上都免费自带一条记录。
 """
 from __future__ import annotations
 

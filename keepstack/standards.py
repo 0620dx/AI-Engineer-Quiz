@@ -1,14 +1,12 @@
-"""Open metadata interoperability standards.
+"""开放元数据互操作标准。
 
-These are the endpoints that separate a serious archival/government DAM
-from a glorified file share:
+有了这几个端点，才算“正经的档案/政企级 DAM”，而不是一个花哨的网盘：
 
-  * Dublin Core (oai_dc)  - the lingua franca of descriptive metadata
-  * OAI-PMH               - lets aggregators/harvesters mirror the catalog
-  * IIIF Image API        - standard, deep-zoomable, interoperable image URLs
+  * Dublin Core（oai_dc）—— 描述元数据的通用语
+  * OAI-PMH              —— 让聚合器/采集器能镜像整个目录
+  * IIIF Image API       —— 标准化、可深度缩放、可互操作的图片地址
 
-Implemented from the specs on the standard library so there is nothing
-extra to install.
+全部按规范用标准库实现，不需要额外安装任何东西。
 """
 from __future__ import annotations
 
@@ -25,7 +23,7 @@ from .db import get_conn
 # Dublin Core
 # ---------------------------------------------------------------------------
 def dublin_core(asset: dict) -> dict:
-    """Map a Keepstack asset onto the 15 Dublin Core elements."""
+    """把一条素材映射到 Dublin Core 的 15 个元素上。"""
     return {
         "title": asset.get("title") or asset.get("filename"),
         "creator": asset.get("dc_creator") or asset.get("credit"),
@@ -202,10 +200,10 @@ def iiif_info(asset: dict) -> dict:
 # IIIF Presentation API 3.0 (manifest.json)
 # ---------------------------------------------------------------------------
 def iiif_manifest(asset: dict) -> dict:
-    """A IIIF Presentation 3.0 Manifest wrapping the asset's Image service.
+    """包住该素材图片服务的 IIIF Presentation 3.0 Manifest。
 
-    Lets viewers like Mirador and Universal Viewer open the asset directly,
-    with its label and descriptive metadata, backed by the level-2 Image API.
+    让 Mirador、Universal Viewer 这类查看器能直接打开素材，带上标题与
+    描述元数据，背后由 level-2 Image API 提供图像。
     """
     base = f"{config.base_url}/iiif/3/{asset['uuid']}"
     width = asset.get("width") or 1024

@@ -1,9 +1,8 @@
-"""SQLite access layer and schema.
+"""SQLite 访问层与建表语句。
 
-Keepstack uses a single SQLite database with WAL mode and FTS5 full-text
-search. SQLite keeps the install dependency-free and makes the whole
-repository a single portable file plus a blob directory: no external
-database server to provision, back up, or secure.
+整个 Keepstack 只有一个 SQLite 库（WAL 模式）加一个 FTS5 全文索引。选
+SQLite 是为了零依赖：整个仓库就是「一个文件 + 一个 blob 目录」，不需要
+额外部署、备份、加固任何数据库服务。
 """
 from __future__ import annotations
 
@@ -199,7 +198,7 @@ _local = threading.local()
 
 
 def get_conn() -> sqlite3.Connection:
-    """One connection per thread (SQLite connections are not thread-safe)."""
+    """每个线程一条连接（SQLite 连接不是线程安全的）。"""
     conn = getattr(_local, "conn", None)
     if conn is None:
         config.ensure_dirs()
@@ -224,7 +223,7 @@ def transaction() -> Iterator[sqlite3.Connection]:
 
 
 def init_db() -> None:
-    """Create the schema if it does not exist. Idempotent."""
+    """建表：不存在才创建，可重复执行。"""
     config.ensure_dirs()
     conn = get_conn()
     conn.executescript(SCHEMA)

@@ -1,15 +1,14 @@
-"""Optional on-device vision model (CLIP) for real semantic and visual search.
+"""可选的端侧视觉模型（CLIP），用于真正的语义/以图搜图。
 
-When the optional ``onnxruntime`` package is installed, Keepstack downloads a
-small quantized CLIP model on first use and embeds text and images into one
-shared vector space, entirely on-device: no API keys and no cloud calls.
-Without the package every entry point returns None and callers fall back to
-the deterministic lexical embedding in ``ai.py``.
+装了可选的 ``onnxruntime`` 后，Keepstack 会在首次使用时下载一个小体积量化
+CLIP 模型，把文本和图片编码进同一个向量空间，全程在本地跑：不需要 API
+key，也不发送任何云端请求。没装这个包时，所有入口返回 None，调用方自动
+退回 ``ai.py`` 里确定性的词法向量。
 
-Model: openai/clip-vit-base-patch32, int8-quantized ONNX export published at
-https://huggingface.co/Xenova/clip-vit-base-patch32 (roughly 150 MB total,
-cached under the data directory). Enable with ``pip install onnxruntime``
-followed by ``python -m keepstack reindex``.
+模型：openai/clip-vit-base-patch32 的 int8 量化 ONNX 版本，发布于
+https://huggingface.co/Xenova/clip-vit-base-patch32（合计约 150 MB，缓存
+在数据目录下）。启用方式：``pip install onnxruntime``，再执行
+``python -m keepstack reindex``。
 """
 from __future__ import annotations
 
@@ -67,12 +66,12 @@ def model_present() -> bool:
 
 
 def ready() -> bool:
-    """True when embeddings can be produced without any network access."""
+    """完全不联网也能产出向量时返回 True。"""
     return runtime_available() and model_present()
 
 
 def ensure_model() -> bool:
-    """Download missing model files (idempotent). Returns readiness."""
+    """补齐缺失的模型文件（可重复调用），返回是否已就绪。"""
     if not runtime_available():
         return False
     d = _model_dir()
@@ -253,7 +252,7 @@ def _label_embeds() -> list[Optional[list[float]]]:
 
 def zero_shot_tags(image_vec: Optional[list[float]], top_k: int = 6,
                    min_score: float = 0.22) -> list[tuple[str, float]]:
-    """Rank the curated labels against an image embedding (both normalised)."""
+    """用预设标签集给图片向量打分排序（两者都是归一化向量）。"""
     if not image_vec:
         return []
     scored = []

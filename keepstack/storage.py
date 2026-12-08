@@ -1,13 +1,10 @@
-"""Content-addressable blob storage.
+"""内容寻址的 blob 存储。
 
-Every byte stream is stored once, keyed by its SHA-256 digest. Two uploads
-of the same file collapse to a single blob automatically (deduplication),
-and the digest doubles as a fixity/integrity check for digital preservation.
+每个字节流按 SHA-256 只存一份。同一个文件上传两次会自动折叠成一个 blob
+（去重），而摘要同时充当数字保存所需的完整性（fixity）校验值。
 
-Layout:  blobs/<aa>/<bb>/<full-sha256>
-
-The first four hex characters fan out into nested directories so a single
-folder never holds millions of files.
+目录结构：blobs/<aa>/<bb>/<完整sha256>，前四位十六进制用于两级分桶，避免
+单个目录里堆上百万个文件。
 """
 from __future__ import annotations
 
@@ -28,7 +25,7 @@ def _key_to_path(base: Path, sha: str, ext: str = "") -> Path:
 
 
 def storage_key(sha: str, ext: str = "") -> str:
-    """Relative key recorded in the database."""
+    """记录在数据库里的相对键（不是绝对路径）。"""
     name = sha + (("." + ext) if ext else "")
     return f"{sha[:2]}/{sha[2:4]}/{name}"
 
@@ -42,10 +39,10 @@ def thumb_path(key: str) -> Path:
 
 
 def store_stream(src: BinaryIO, ext: str = "") -> tuple[str, str, int]:
-    """Stream ``src`` to a temp file, hash it, then move into place.
+    """把 ``src`` 流式写到临时文件，算完哈希再移入正式位置。
 
-    Returns ``(sha256, storage_key, size)``. If a blob with the same hash
-    already exists the temp file is discarded and the existing blob reused.
+    返回 ``(sha256, storage_key, size)``。若同哈希的 blob 已存在，丢弃临时
+    文件并复用既有 blob。
     """
     config.ensure_dirs()
     tmp = config.cache_dir / f"upload-{os.getpid()}-{id(src)}.part"
@@ -81,7 +78,7 @@ def store_bytes(data: bytes, ext: str = "") -> tuple[str, str, int]:
 
 
 def verify_fixity(key: str, expected_sha: str) -> bool:
-    """Re-hash a stored blob and compare against the recorded digest."""
+    """重新哈希已存储的 blob，与登记的摘要比对。"""
     p = blob_path(key)
     if not p.exists():
         return False
@@ -134,7 +131,7 @@ def _prune_empty_dirs(path: Path) -> None:
 
 
 def collect_orphan_blobs(*, dry_run: bool = False) -> dict:
-    """Remove blob files not referenced by active assets or their versions."""
+    """清理没有被有效素材及其历史版本引用的 blob 文件。"""
     config.ensure_dirs()
     referenced = _referenced_blob_keys()
     orphaned: list[dict] = []

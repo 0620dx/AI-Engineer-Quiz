@@ -1,9 +1,12 @@
-"""Generate a synthetic demo catalog so a fresh install has content.
+"""生成一套合成演示素材，让新装的环境里就有内容可看。
 
-All sample media is generated on the fly (gradients, shapes, labelled
-cards) so there is no bundled binary and nothing proprietary. Run with::
+所有示例媒体都是现场画出来的（渐变、几何图形、带文字的卡片），仓库里
+不存二进制文件，也不涉及任何版权。运行方式::
 
     python -m keepstack seed
+
+注意：这里生成的 24 条素材里没有 harbor / approved / campaign / internal
+这类题目场景所需的标签，也不能构造「创建时间相同」的数据。
 """
 from __future__ import annotations
 
@@ -45,7 +48,7 @@ def _make_image(idx: int, label: str) -> bytes:
     w, h = random.choice([(1200, 800), (800, 1200), (1000, 1000)])
     img = Image.new("RGB", (w, h), bg)
     draw = ImageDraw.Draw(img)
-    # soft geometric composition
+    # 柔和的几何构图
     for _ in range(6):
         x0, y0 = random.randint(-100, w), random.randint(-100, h)
         r = random.randint(120, 480)
@@ -56,7 +59,7 @@ def _make_image(idx: int, label: str) -> bytes:
         font = ImageFont.truetype("arial.ttf", 44)
     except Exception:
         font = ImageFont.load_default()
-    # Centered so the caption survives the square centre-crop used by thumbnails.
+    # 文字居中，这样缩略图按正方形中心裁切时标题不会被裁掉。
     draw.text((w / 2, h - 75), label, font=font, fill=(255, 255, 255), anchor="mm")
     buf = io.BytesIO()
     img.save(buf, format="JPEG", quality=88)
@@ -66,7 +69,7 @@ def _make_image(idx: int, label: str) -> bytes:
 def run_seed() -> None:
     init_db()
     conn = get_conn()
-    # ensure admin exists (startup hook normally does this, but seed runs standalone)
+    # 确保 admin 存在（正常由启动钩子创建，但 seed 可能单独运行）
     if not conn.execute("SELECT COUNT(*) c FROM users").fetchone()["c"]:
         conn.execute(
             "INSERT INTO users (username, email, full_name, password_hash, role, is_active, created_at) "
@@ -75,7 +78,7 @@ def run_seed() -> None:
         conn.commit()
     admin = dict(conn.execute("SELECT * FROM users WHERE username='admin'").fetchone())
 
-    # demo collaborators
+    # 演示用的协作账号
     for uname, role in [("curator", "editor"), ("contributor", "contributor"), ("viewer", "viewer")]:
         if not conn.execute("SELECT 1 FROM users WHERE username=?", (uname,)).fetchone():
             conn.execute(
@@ -100,7 +103,7 @@ def run_seed() -> None:
             ingest.reindex_embedding(asset["id"])
             created.append(asset["id"])
 
-    # collections
+    # 集合
     import uuid as uuidlib
     cols = {}
     for name, desc in [("Civic Communications", "Posters, banners, notices for public outreach"),
@@ -111,7 +114,7 @@ def run_seed() -> None:
             (str(uuidlib.uuid4()), name, desc, admin["id"], now_iso()))
         cols[name] = cur.lastrowid
     conn.commit()
-    # distribute assets across collections by tag affinity
+    # 按标签相关性把素材分散到不同集合
     for aid in created:
         row = conn.execute(
             "SELECT GROUP_CONCAT(t.name) g FROM asset_tags at JOIN tags t ON t.id=at.tag_id WHERE at.asset_id=?",

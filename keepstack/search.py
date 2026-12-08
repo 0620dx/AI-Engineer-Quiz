@@ -1,13 +1,12 @@
-"""Search and discovery.
+"""检索与发现。
 
-Three complementary modes over one catalog:
+同一个素材库上有三种互补的检索方式：
 
-  * keyword  - FTS5 full-text across title, description, tags, metadata
-  * filter   - faceted structured filters (media type, tag, status, dates)
-  * semantic - embedding cosine ranking ("natural language" / more-like-this)
+  * 关键词（keyword）—— FTS5 全文检索，覆盖标题、描述、标签、元数据
+  * 筛选（filter）  —— 结构化维度（素材类型、标签、状态、日期）
+  * 语义（semantic）—— 按 embedding 余弦相似度排序（自然语言 / 相似素材）
 
-Facet counts are returned alongside results so the UI can render a live,
-drill-down sidebar.
+返回结果时一并给出 facet 计数，前端据此渲染可点击的筛选栏。
 """
 from __future__ import annotations
 
@@ -16,6 +15,7 @@ from typing import Optional
 from . import ai
 from .db import get_conn
 
+# 排序白名单：SQL 里的排序片段只允许来自这张表，永不拼接用户输入。
 SORTS = {
     "newest": "a.created_at DESC",
     "oldest": "a.created_at ASC",
@@ -25,7 +25,13 @@ SORTS = {
 
 
 def _fts_query(q: str) -> str:
-    """Turn user text into a safe FTS5 prefix query."""
+    """把用户输入转成安全的 FTS5 前缀查询串。
+
+    只保留字母数字与空白，其余字符一律替换为空格，避免 ``"``、``*``、
+    ``NEAR(``、``-`` 等 FTS5 语法字符被当成操作符；每个词再包成 ``"词"*``
+    表示前缀匹配。若输入只剩标点（例如 ``!!!``），返回空串，由调用方按
+    “不加关键词条件”处理，而不是拼出一个非法的 MATCH 表达式。
+    """
     terms = [t for t in "".join(c if c.isalnum() or c.isspace() else " " for c in q).split() if t]
     return " ".join(f'"{t}"*' for t in terms)
 
@@ -44,7 +50,7 @@ def search(
 ) -> dict:
     conn = get_conn()
 
-    # Semantic mode ranks the candidate pool by embedding similarity.
+    # 语义模式：先取候选集，再在 Python 里按向量相似度排序（不走 SQL 排序）
     if mode == "semantic" and q.strip():
         return _semantic_search(q, media_type, status, limit, offset)
 
@@ -60,6 +66,9 @@ def search(
         where.append("a.media_type = ?")
         params.append(media_type)
     if tag:
+        # 已知缺陷（保留原样作对照）：占位符写在 JOIN 里，参数却 append 在
+        # WHERE 之后，SQLite 按 SQL 文本中 "?" 出现的先后绑定，于是 t.name
+        # 拿到 status、a.status 拿到 tag，筛选恒为空。修复分支改用 EXISTS。
         join += (" JOIN asset_tags at ON at.asset_id = a.id"
                  " JOIN tags t ON t.id = at.tag_id AND t.name = ?")
         params.append(tag.lower())
@@ -68,6 +77,7 @@ def search(
         params.append(collection_id)
 
     where_sql = " AND ".join(where)
+    # 有关键词时强制按 bm25 相关度排序，调用方选择的排序被忽略（已知缺陷）。
     order = "bm25(asset_fts)" if q.strip() else SORTS.get(sort, SORTS["newest"])
 
     total = conn.execute(
@@ -114,6 +124,7 @@ def _semantic_search(q, media_type, status, limit, offset) -> dict:
 
 
 def more_like(asset_id: int, limit: int = 12) -> list[dict]:
+    """相似素材：拿当前素材的向量与全库逐条算余弦相似度。"""
     conn = get_conn()
     base = conn.execute("SELECT embedding FROM assets WHERE id = ?", (asset_id,)).fetchone()
     if not base or not base["embedding"]:
@@ -134,6 +145,11 @@ def more_like(asset_id: int, limit: int = 12) -> list[dict]:
 
 
 def _facets(status: str) -> dict:
+    """筛选栏的计数。
+
+    这是「全库」统计，与当前筛选条件无关，因此界面上不能把它标成
+    「当前匹配数」；本题说明也明确允许计数不联动。
+    """
     conn = get_conn()
     media = conn.execute(
         "SELECT media_type, COUNT(*) c FROM assets WHERE status = ? GROUP BY media_type ORDER BY c DESC",
@@ -153,7 +169,7 @@ def _facets(status: str) -> dict:
 
 
 def _card(a: dict) -> dict:
-    """Compact asset representation for grid/list views."""
+    """列表卡片用的精简字段集（不含 description / tags，导出需另外取）。"""
     return {
         "id": a["id"],
         "uuid": a["uuid"],

@@ -1,10 +1,9 @@
-"""Technical metadata extraction.
+"""技术元数据抽取。
 
-Reads embedded EXIF, IPTC (IIM), and XMP from image files and normalises
-the most useful descriptive fields (title, caption, creator, keywords,
-copyright) so they can seed Keepstack's own descriptive metadata. Standards
-support here is a core differentiator: archival and government workflows
-live and die by IPTC / XMP fidelity.
+从图片里读嵌入式 EXIF、IPTC（IIM）与 XMP，并把最有用的描述字段（标题、
+说明、作者、关键词、版权）规整出来，用于初始化 Keepstack 自己的描述元
+数据。对档案与政企场景来说，IPTC / XMP 的保真度是核心差异点——这类流程
+的成败就看它。
 """
 from __future__ import annotations
 
@@ -25,7 +24,7 @@ _VIDEO_EXT = {"mp4", "mov", "webm", "mkv", "avi", "m4v"}
 _AUDIO_EXT = {"mp3", "wav", "ogg", "flac", "m4a", "aac"}
 _DOC_EXT = {"pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "csv", "md", "rtf", "odt"}
 
-# IPTC IIM record/dataset numbers -> friendly names (the common descriptive set)
+# IPTC IIM 的 record/dataset 编号 -> 可读名称（常用的描述字段集合）
 _IPTC_KEYS = {
     (2, 5): "title",
     (2, 105): "headline",
@@ -104,7 +103,7 @@ def _read_exif(img: Image.Image) -> dict:
     for tag_id, value in raw.items():
         name = ExifTags.TAGS.get(tag_id, str(tag_id))
         out[name] = _jsonable(value)
-    # GPS block, if present
+    # GPS 信息块（如果存在）
     try:
         gps = raw.get_ifd(ExifTags.IFD.GPSInfo)
         if gps:
@@ -216,10 +215,10 @@ def _parse_xmp(raw: str) -> dict:
 
 
 def extract(path: Path, filename: str) -> dict:
-    """Return a metadata bundle for a stored blob.
+    """为已存储的 blob 抽取一份元数据包。
 
-    Keys: media_type, mime, width, height, duration, exif, iptc, xmp, and a
-    flat ``descriptive`` dict pulled from IPTC/XMP for seeding the catalog.
+    键包括：media_type、mime、width、height、duration、exif、iptc、xmp，
+    以及从 IPTC/XMP 里提取、用于初始化目录的扁平 ``descriptive`` 字典。
     """
     ext = Path(filename).suffix.lower().lstrip(".")
     mime = guess_mime(filename)
@@ -246,7 +245,7 @@ def extract(path: Path, filename: str) -> dict:
         except Exception as exc:  # corrupt or unsupported image
             result["error"] = str(exc)
 
-    # Build a descriptive layer that prefers IPTC, then XMP, then EXIF.
+    # 组装描述层，优先级：IPTC > XMP > EXIF。
     iptc = result["iptc"]
     xmp_desc = (result["xmp"].get("descriptive") or {}) if isinstance(result["xmp"], dict) else {}
     exif = result["exif"]
@@ -272,7 +271,7 @@ def extract(path: Path, filename: str) -> dict:
 
 
 def metadata_text(bundle: dict) -> str:
-    """Flatten a metadata bundle into a searchable text blob for FTS."""
+    """把元数据包压平成一段文本，供 FTS 检索。"""
     parts: list[str] = []
     for section in ("descriptive", "iptc", "xmp", "exif"):
         data = bundle.get(section) or {}

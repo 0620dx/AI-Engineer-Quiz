@@ -1,8 +1,7 @@
-"""Authentication, password hashing, and role-based access control.
+"""认证、口令哈希与基于角色的访问控制（RBAC）。
 
-Tokens are stateless HMAC-signed payloads (a minimal JWT-style scheme)
-built entirely on the standard library, so there is no cryptography
-dependency to install. Passwords are hashed with scrypt.
+token 是自签的 HMAC 载荷（一个最小号 JWT 方案），完全用标准库实现，所以
+不需要安装任何密码学依赖。口令用 scrypt 加盐哈希。
 """
 from __future__ import annotations
 
@@ -18,7 +17,7 @@ from typing import Optional
 from .config import config
 from .db import get_conn
 
-# Role hierarchy: each role implies every capability of the ones after it.
+# 角色层级：靠前的角色拥有靠后角色的全部权限
 ROLES = ["admin", "editor", "contributor", "viewer"]
 _RANK = {r: i for i, r in enumerate(ROLES)}
 
@@ -28,15 +27,13 @@ def role_at_least(role: str, minimum: str) -> bool:
 
 
 # ----------------------------------------------------------------------------
-# Login throttling
+# 登录限流
 #
-# Two buckets per attempt, both required so the two common brute-force shapes
-# are covered: a per-(username, ip) bucket protects a targeted account, and a
-# per-ip bucket protects against one host spraying many usernames. The ``ip``
-# must be a trustworthy peer address (see client_ip in app.py), never a raw
-# X-Forwarded-For value, or an attacker rotates the header to mint fresh
-# buckets. In-memory only: put a shared limiter in front for multi-process
-# deployments.
+# 每次尝试同时记两个桶，两者都要看，才能覆盖两种常见的暴力破解形态：
+# per-(username, ip) 桶保护某一个被盯上的账号；per-ip 桶防止单台主机换着
+# 用户名喷洒。这里的 ``ip`` 必须是可信的对端地址（见 app.py 的 client_ip），
+# 绝不能直接用 X-Forwarded-For，否则攻击者轮换请求头就能不断拿到新桶。
+# 仅进程内存储：多进程部署时要在前面放一个共享的限流器。
 # ----------------------------------------------------------------------------
 _login_lock = threading.Lock()
 _login_attempts: dict[str, dict] = {}
@@ -80,14 +77,14 @@ def _purge_expired(now: float) -> None:
 
 
 def login_locked(username: str, ip: str, now: Optional[float] = None) -> float:
-    """Seconds remaining in a lockout for this username or IP, 0.0 if open."""
+    """该用户名/IP 仍处于锁定时返回剩余秒数，未锁定返回 0.0。"""
     now = time.time() if now is None else now
     with _login_lock:
         return max(_remaining(_pair_key(username, ip), now), _remaining(_ip_key(ip), now))
 
 
 def note_login_failure(username: str, ip: str, now: Optional[float] = None) -> bool:
-    """Record a failed attempt. Returns True if it tripped a new lockout."""
+    """记录一次失败尝试；若因此触发了新的锁定则返回 True。"""
     now = time.time() if now is None else now
     with _login_lock:
         _purge_expired(now)
@@ -97,19 +94,19 @@ def note_login_failure(username: str, ip: str, now: Optional[float] = None) -> b
 
 
 def note_login_success(username: str, ip: str) -> None:
-    """Clear a user's own lockout on success (leaves the shared per-IP bucket)."""
+    """登录成功后清掉该用户自己的锁定（不动共享的 per-IP 桶）。"""
     with _login_lock:
         _login_attempts.pop(_pair_key(username, ip), None)
 
 
 def reset_login_throttle() -> None:
-    """Clear all throttling state (used by tests)."""
+    """清空全部限流状态（测试用）。"""
     with _login_lock:
         _login_attempts.clear()
 
 
 # ----------------------------------------------------------------------------
-# Password hashing (scrypt, stdlib)
+# 口令哈希（scrypt，标准库实现）
 # ----------------------------------------------------------------------------
 def hash_password(password: str) -> str:
     salt = secrets.token_bytes(16)
@@ -130,12 +127,12 @@ def verify_password(password: str, stored: str) -> bool:
 
 
 # ----------------------------------------------------------------------------
-# Token signing
+# token 签名
 # ----------------------------------------------------------------------------
 def _secret() -> bytes:
     if config.secret_key:
         return config.secret_key.encode()
-    # Persist a generated secret so tokens survive restarts in dev.
+    # 把生成的密钥持久化，开发时重启服务后旧 token 仍然有效。
     conn = get_conn()
     row = conn.execute("SELECT value FROM schema_meta WHERE key = 'secret_key'").fetchone()
     if row:
@@ -183,9 +180,8 @@ def verify_token(token: str) -> Optional[dict]:
         return None
 
 
-# A throwaway hash so the absent-user path still pays the scrypt cost, keeping
-# authenticate() constant-time with respect to whether the username exists
-# (otherwise a fast reply reveals a username does not exist).
+# 一个用不上的哈希：用户不存在时也照样付一次 scrypt 的计算代价，让
+# authenticate() 的耗时与“用户名是否存在”无关（否则响应快慢会泄露账号是否存在）。
 _DUMMY_HASH = hash_password("keepstack-constant-time-placeholder")
 
 

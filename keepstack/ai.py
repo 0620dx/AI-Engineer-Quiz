@@ -1,15 +1,13 @@
-"""Optional, pluggable AI enrichment.
+"""可选的、可插拔的 AI 增强。
 
-Design rule: Keepstack must be fully useful with zero API keys. Every AI
-feature has a deterministic, offline local fallback so semantic search,
-auto-tagging, and captioning all *work* out of the box, then transparently
-upgrade in quality when a provider key is configured.
+设计铁律：不配任何 API key，Keepstack 也必须完全可用。每个 AI 能力都有
+确定性的离线兜底，因此语义检索、自动打标签、生成描述开箱即用；配了厂商
+key 之后只是质量更好，不是“才能用”。
 
-Providers are reached with stdlib ``urllib`` only, so enabling AI adds no
-Python dependencies.
+调用厂商只用标准库 ``urllib``，所以开启 AI 不增加任何 Python 依赖。
 
-  - Embeddings:  Cohere (embed-v4) -> local hashing embedding fallback
-  - Vision tags: Groq (llama vision) -> local colour/shape heuristics fallback
+  - 向量：Cohere（embed-v4）→ 本地哈希向量兜底
+  - 视觉打标：Groq（llama vision）→ 本地颜色/构图启发式兜底
 """
 from __future__ import annotations
 
@@ -27,7 +25,7 @@ from .config import config
 EMBED_DIM = 256
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
 
-# Basic colour reference for the offline auto-tagger.
+# 离线自动打标用的基础色板
 _COLORS = {
     "red": (200, 40, 40), "orange": (220, 130, 40), "yellow": (225, 210, 70),
     "green": (60, 160, 80), "blue": (60, 110, 200), "purple": (130, 70, 180),
@@ -37,14 +35,13 @@ _COLORS = {
 
 
 # ---------------------------------------------------------------------------
-# Embeddings
+# 向量（embedding）
 # ---------------------------------------------------------------------------
 def _local_embed(text: str) -> list[float]:
-    """Deterministic hashing embedding: tokens -> buckets -> L2 normalised.
+    """确定性哈希向量：分词 -> 哈希分桶 -> L2 归一化。
 
-    This is a lexical vector, not a learned semantic one, but it makes
-    similarity / "more like this" search work offline and ranks shared
-    vocabulary sensibly.
+    这是词法向量，不是训练出来的语义向量；但它能让相似度 / “相似素材”
+    在完全离线的情况下可用，并且能合理地把用词相近的素材排在一起。
     """
     vec = [0.0] * EMBED_DIM
     for tok in _TOKEN_RE.findall(text.lower()):
@@ -92,7 +89,7 @@ def embed(text: str) -> list[float]:
 
 
 def embed_image(path: Path) -> Optional[list[float]]:
-    """Visual embedding in the shared CLIP space, when the local model is installed."""
+    """本地装了模型时，给出共享 CLIP 空间下的视觉向量。"""
     from . import vision as _vision
     if _vision.ready():
         return _vision.embed_image(path)
@@ -118,10 +115,10 @@ def cosine(a: list[float], b: list[float]) -> float:
 
 
 # ---------------------------------------------------------------------------
-# Auto-tagging / captioning
+# 自动打标 / 生成描述
 # ---------------------------------------------------------------------------
 def _local_image_tags(path: Path) -> list[tuple[str, float]]:
-    """Offline heuristics: orientation, brightness, dominant colours."""
+    """离线启发式：构图方向、亮度、主色。"""
     try:
         from PIL import Image
         with Image.open(path) as img:
@@ -144,7 +141,7 @@ def _local_image_tags(path: Path) -> list[tuple[str, float]]:
             elif brightness > 185:
                 tags.append(("bright", 0.7))
 
-            # nearest dominant colour
+            # 取最接近的主色
             best, best_d = None, 1e9
             for name, ref in _COLORS.items():
                 d = sum((avg[i] - ref[i]) ** 2 for i in range(3))
@@ -197,7 +194,7 @@ def _groq_vision(path: Path, mime: str) -> Optional[dict]:
 
 
 def enrich_image(path: Path, mime: str) -> dict:
-    """Return {caption, alt_text, tags:[(name, confidence)]}."""
+    """返回 {caption, alt_text, tags:[(标签名, 置信度)]}。"""
     result = {"caption": "", "alt_text": "", "tags": []}
     remote = _groq_vision(path, mime)
     if remote:

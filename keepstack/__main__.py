@@ -1,7 +1,10 @@
-"""Run Keepstack: ``python -m keepstack`` (optionally ``... seed`` first).
+"""启动 Keepstack：``python -m keepstack``（可先跑 ``... seed`` 造演示数据）。
 
-Environment:
-  KEEPSTACK_HOST (default 0.0.0.0)   KEEPSTACK_PORT (default 8000)
+可用环境变量：
+  KEEPSTACK_HOST（默认 0.0.0.0）   KEEPSTACK_PORT（默认 8000）
+
+注意：本机 Windows 上 8000 落在系统保留端口段内，绑定时会报
+WSAEACCES 10013，实测改用 8080 即可。
 """
 from __future__ import annotations
 

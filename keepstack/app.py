@@ -1,8 +1,7 @@
-"""Keepstack HTTP application (FastAPI).
+"""Keepstack 的 HTTP 应用（FastAPI）。
 
-Routes are grouped by concern: auth, assets, collections, tags, search,
-sharing, administration, and open-standard endpoints (OAI-PMH, IIIF). The
-single-page web client is served from the ``web/`` directory at the root.
+路由按关注点分组：认证、素材、集合、标签、检索、分享、管理后台，以及
+开放标准端点（OAI-PMH、IIIF）。单页前端由根目录下的 ``web/`` 静态托管。
 """
 from __future__ import annotations
 
@@ -32,7 +31,7 @@ app = FastAPI(title="Keepstack DAM", version="0.1.0")
 
 
 # ---------------------------------------------------------------------------
-# Bootstrap
+# 启动引导
 # ---------------------------------------------------------------------------
 @app.on_event("startup")
 def _startup() -> None:
@@ -50,7 +49,7 @@ def _startup() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Auth dependencies
+# 认证依赖：从请求头解析 Bearer token，并做角色校验
 # ---------------------------------------------------------------------------
 def optional_user(request: Request) -> Optional[dict]:
     auth = request.headers.get("Authorization", "")
@@ -100,9 +99,11 @@ def _ip_in(ip: str, nets) -> bool:
 
 
 def client_ip(request: Request) -> str:
-    """Resolve the client IP, trusting X-Forwarded-For only from a configured
-    proxy. Without trusted proxies the direct peer address is authoritative, so
-    a directly-connected client cannot spoof its IP to dodge rate limiting."""
+    """解析客户端 IP：只有来自已配置代理的 X-Forwarded-For 才被信任。
+
+    没配可信代理时，直连对端的地址才是权威值，这样直连客户端无法伪造 IP
+    来绕过登录限流。
+    """
     peer = request.client.host if request.client else ""
     nets = _trusted_proxy_nets()
     if nets and _ip_in(peer, nets):
@@ -114,7 +115,7 @@ def client_ip(request: Request) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Auth routes
+# 认证路由
 # ---------------------------------------------------------------------------
 @app.post("/api/auth/login")
 def login(request: Request, body: dict = Body(...)):
@@ -150,7 +151,7 @@ def _user_public(u: dict) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# Assets
+# 素材：上传、列表（本题核心）、详情、编辑、删除、文件与缩略图
 # ---------------------------------------------------------------------------
 @app.post("/api/assets")
 async def upload_assets(
@@ -329,7 +330,7 @@ async def add_version(uuid: str, request: Request, file: UploadFile = File(...),
     last = conn.execute("SELECT COALESCE(MAX(version_no),0) m FROM asset_versions WHERE asset_id = ?",
                         (a["id"],)).fetchone()["m"]
     with transaction() as conn:
-        # snapshot the current version, then promote the new bytes to current
+        # 先把当前版本快照存进版本表，再把新字节提升为“当前版本”
         conn.execute(
             "INSERT INTO asset_versions (asset_id, version_no, sha256, storage_key, size, note, created_by, created_at) "
             "VALUES (?,?,?,?,?,?,?,?)",
@@ -358,7 +359,7 @@ def asset_metadata(uuid: str, user: dict = Depends(require_user)):
 
 
 # ---------------------------------------------------------------------------
-# Tags
+# 标签
 # ---------------------------------------------------------------------------
 @app.get("/api/tags")
 def list_tags(user: dict = Depends(require_user)):
@@ -369,7 +370,7 @@ def list_tags(user: dict = Depends(require_user)):
 
 
 # ---------------------------------------------------------------------------
-# Collections
+# 集合
 # ---------------------------------------------------------------------------
 @app.get("/api/collections")
 def list_collections(user: dict = Depends(require_user)):
@@ -433,7 +434,7 @@ def remove_from_collection(cid: int, uuid: str, user: dict = Depends(require_rol
 
 
 # ---------------------------------------------------------------------------
-# Sharing (public, tokenised, expiring links)
+# 分享：公开、带 token、可过期的访问链接
 # ---------------------------------------------------------------------------
 @app.post("/api/shares")
 def create_share(request: Request, body: dict = Body(...),
@@ -529,7 +530,7 @@ def public_share_file(token: str, request: Request):
 
 
 # ---------------------------------------------------------------------------
-# Administration
+# 管理后台
 # ---------------------------------------------------------------------------
 @app.get("/api/stats")
 def stats(user: dict = Depends(require_user)):
@@ -540,7 +541,7 @@ def stats(user: dict = Depends(require_user)):
     size = conn.execute("SELECT COALESCE(SUM(size),0) s FROM assets WHERE status='active'").fetchone()["s"]
     tags = conn.execute("SELECT COUNT(*) c FROM tags").fetchone()["c"]
     cols = conn.execute("SELECT COUNT(*) c FROM collections").fetchone()["c"]
-    # storage saved through dedup: bytes that would exist without content-addressing
+    # 去重节省的空间：假设没有内容寻址时这些字节会占多少
     dup = conn.execute(
         "SELECT COALESCE(SUM(size),0) s FROM (SELECT sha256, size, COUNT(*) n "
         "FROM assets GROUP BY sha256 HAVING n > 1)").fetchone()["s"]
@@ -628,7 +629,7 @@ def set_custom_value(uuid: str, field_id: int, body: dict = Body(...),
 
 @app.post("/api/admin/fixity")
 def fixity_check(user: dict = Depends(require_role("admin"))):
-    """Re-hash every blob and report integrity failures (digital preservation)."""
+    """重新哈希每个 blob 并报告完整性异常（数字保存的 fixity 校验）。"""
     conn = get_conn()
     rows = conn.execute("SELECT uuid, sha256, storage_key FROM assets WHERE status != 'deleted'").fetchall()
     failures = []
@@ -640,7 +641,7 @@ def fixity_check(user: dict = Depends(require_role("admin"))):
 
 
 # ---------------------------------------------------------------------------
-# Open standards: OAI-PMH + IIIF
+# 开放标准：OAI-PMH + IIIF
 # ---------------------------------------------------------------------------
 @app.get("/oai")
 def oai(request: Request):
@@ -680,7 +681,7 @@ def iiif_image(uuid: str, region: str, size: str, rotation: str, quality: str, f
 
 @app.get("/api/version")
 def version():
-    """Report the running version (unauthenticated, for monitoring)."""
+    """返回当前运行版本（无需鉴权，供监控探活使用）。"""
     return {"name": "keepstack", "version": __version__}
 
 
@@ -690,7 +691,7 @@ def healthz():
 
 
 # ---------------------------------------------------------------------------
-# Static SPA (registered last so API routes win)
+# 静态单页应用（最后注册，保证 /api 路由优先匹配）
 # ---------------------------------------------------------------------------
 if WEB_DIR.exists():
     app.mount("/", StaticFiles(directory=str(WEB_DIR), html=True), name="web")

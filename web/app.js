@@ -1,10 +1,10 @@
-/* Keepstack single-page client. Vanilla JS, no build step. */
+/* Keepstack 的单页客户端。原生 JS，无构建步骤。 */
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const state = { token: localStorage.getItem("keepstack_token"), user: null,
   q: "", mode: "keyword", media: null, tag: null, sort: "newest", collection: null };
 
-// ---------- API helper ----------
+// ---------- 接口请求封装 ----------
 async function api(path, opts = {}) {
   const { json, ...init } = opts;
   const headers = { ...(init.headers || {}) };
@@ -30,7 +30,7 @@ function toast(msg, kind = "ok") {
 const fmtBytes = (b) => { if (!b) return "0 B"; const u = ["B","KB","MB","GB","TB"]; const i = Math.floor(Math.log(b)/Math.log(1024)); return (b/Math.pow(1024,i)).toFixed(i?1:0)+" "+u[i]; };
 const esc = (s) => (s ?? "").toString().replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
-// ---------- auth ----------
+// ---------- 认证 / 登录态 ----------
 $("#login-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   try {
@@ -58,7 +58,7 @@ function enterApp() {
   loadLibrary();
 }
 
-// ---------- navigation ----------
+// ---------- 左侧导航切换 ----------
 $$(".nav-item").forEach(btn => btn.addEventListener("click", () => {
   $$(".nav-item").forEach(b => b.classList.remove("active")); btn.classList.add("active");
   const view = btn.dataset.view;
@@ -71,7 +71,7 @@ $$(".nav-item").forEach(btn => btn.addEventListener("click", () => {
   if (view === "audit") loadAudit();
 }));
 
-// ---------- library / search ----------
+// ---------- 素材库 / 搜索与筛选 ----------
 let searchTimer;
 $("#search").addEventListener("input", (e) => { state.q = e.target.value; clearTimeout(searchTimer); searchTimer = setTimeout(loadLibrary, 250); });
 $("#search-mode").addEventListener("change", (e) => { state.mode = e.target.value; loadLibrary(); });
@@ -114,7 +114,7 @@ function renderFacets(facets) {
   $$("#facet-tags li").forEach(li => li.addEventListener("click", () => { state.tag = state.tag===li.dataset.tag?null:li.dataset.tag; loadLibrary(); }));
 }
 
-// ---------- asset detail drawer ----------
+// ---------- 素材详情抽屉 ----------
 const drawer = $("#drawer");
 $("#drawer-close").addEventListener("click", closeDrawer);
 $(".drawer-backdrop").addEventListener("click", closeDrawer);
@@ -176,7 +176,7 @@ async function openAsset(uuid) {
     ${d.versions.length?`<div class="detail-section"><h4>Versions</h4>${d.versions.map(v=>`<div class="field-row"><span class="k">v${v.version_no}</span><span class="v">${esc(v.note||'')} &middot; ${fmtBytes(v.size)} &middot; ${(v.created_at||'').slice(0,10)}</span></div>`).join("")}</div>`:""}
   `;
 
-  // wire detail actions
+  // 绑定详情面板里的交互事件
   $$("#drawer-body .similar-strip img").forEach(img => img.addEventListener("click", () => openAsset(img.dataset.uuid)));
   if (canEdit) {
     $("#d-save")?.addEventListener("click", async () => {
@@ -208,7 +208,7 @@ async function openAsset(uuid) {
   });
 }
 
-// ---------- upload ----------
+// ---------- 上传 ----------
 const uploadModal = $("#upload-modal");
 $("#btn-upload").addEventListener("click", () => { uploadModal.classList.remove("hidden"); document.body.classList.add("modal-open"); });
 $("#upload-cancel").addEventListener("click", () => { uploadModal.classList.add("hidden"); document.body.classList.remove("modal-open"); loadLibrary(); });
@@ -236,7 +236,7 @@ async function uploadFiles(files) {
   }
 }
 
-// ---------- collections ----------
+// ---------- 集合 ----------
 async function loadCollections() {
   const data = await api("/api/collections");
   $("#collection-list").innerHTML = data.collections.map(c =>
@@ -255,7 +255,7 @@ $("#btn-new-collection").addEventListener("click", async () => {
   await api("/api/collections", { json: { name } }); loadCollections();
 });
 
-// ---------- dashboard ----------
+// ---------- 概览看板 ----------
 async function loadDashboard() {
   const s = await api("/api/stats");
   const cards = [
@@ -271,7 +271,7 @@ $("#btn-fixity").addEventListener("click", async () => {
   $("#fixity-result").textContent = r.ok ? `All ${r.checked} blobs verified. Integrity intact.` : `${r.failures.length} of ${r.checked} failed fixity.`;
 });
 
-// ---------- users ----------
+// ---------- 用户管理 ----------
 async function loadUsers() {
   const data = await api("/api/users");
   $("#user-rows").innerHTML = data.users.map(u =>
@@ -284,7 +284,7 @@ $("#btn-new-user").addEventListener("click", async () => {
   await api("/api/users", { json: { username, password, role } }); loadUsers();
 });
 
-// ---------- audit ----------
+// ---------- 审计日志 ----------
 async function loadAudit() {
   const data = await api("/api/audit");
   $("#audit-rows").innerHTML = data.entries.map(e =>
@@ -292,7 +292,7 @@ async function loadAudit() {
      <td>${esc(e.target_type||"")} ${esc((e.target_id||"").slice(0,8))}</td><td>${esc(e.detail||"")}</td><td>${esc(e.ip||"")}</td></tr>`).join("");
 }
 
-// ---------- boot ----------
+// ---------- 启动：有 token 就恢复会话 ----------
 (async function boot() {
   if (state.token) {
     try { state.user = await api("/api/auth/me"); enterApp(); return; } catch {}

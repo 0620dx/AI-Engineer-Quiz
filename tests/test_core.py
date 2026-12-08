@@ -1,7 +1,7 @@
-"""Core pipeline tests: storage dedup, ingest, metadata, search, auth, fixity.
+"""核心流程测试：存储去重、入库、元数据、检索、认证、完整性校验。
 
-These run against a throwaway data directory so they never touch a real
-repository. Run with:  python -m pytest -q
+全部跑在临时数据目录上，绝不触碰真实仓库数据。运行方式：
+    python -m pytest -q
 """
 import io
 import json
@@ -115,7 +115,7 @@ def test_semantic_search_returns_ranked_results():
     res = search.search(q="alpine forest trail", mode="semantic")
     assert res["mode"] == "semantic"
     assert res["total"] >= 1
-    # scores should be present and sorted descending
+    # 每条结果都要带 score，且按分数从高到低
     scores = [i.get("score", 0) for i in res["items"]]
     assert scores == sorted(scores, reverse=True)
 
@@ -130,7 +130,7 @@ def test_embedding_similarity_is_symmetric_and_bounded():
 def test_fixity_detects_intact_and_corruption():
     a = ingest.ingest_stream(io.BytesIO(_img_bytes(size=(120, 120))), "fixity.jpg")
     assert storage.verify_fixity(a["storage_key"], a["sha256"]) is True
-    # corrupt the blob and confirm the check fails
+    # 篡改 blob 内容，确认校验能发现
     storage.blob_path(a["storage_key"]).write_bytes(b"tampered")
     assert storage.verify_fixity(a["storage_key"], a["sha256"]) is False
 
@@ -245,18 +245,18 @@ def test_login_throttle_locks_success_clears_and_expires(monkeypatch):
     auth.reset_login_throttle()
     user, ip = "admin", "203.0.113.9"
 
-    # First two failures do not lock; the third trips it.
+    # 前两次失败不锁定，第三次才触发
     assert auth.note_login_failure(user, ip, now=1000) is False
     assert auth.note_login_failure(user, ip, now=1000) is False
     assert auth.note_login_failure(user, ip, now=1000) is True
     assert auth.login_locked(user, ip, now=1000) > 0
     assert auth.login_locked(user, "198.51.100.4", now=1000) == 0  # a different IP is open
 
-    # A successful login clears an ACTIVE lockout (not just an empty bucket).
+    # 登录成功要能清掉【正在生效】的锁定（不只是清空计数）
     auth.note_login_success(user, ip)
     assert auth.login_locked(user, ip, now=1000) == 0
 
-    # A fresh lockout later expires once the window passes.
+    # 新触发的锁定在窗口期过去后自动失效
     for _ in range(3):
         auth.note_login_failure(user, ip, now=2000)
     assert auth.login_locked(user, ip, now=2000) > 0
@@ -271,8 +271,8 @@ def test_login_throttle_per_ip_catches_username_spray(monkeypatch):
     monkeypatch.setattr(config, "login_lockout_seconds", 60)
     auth.reset_login_throttle()
     ip = "203.0.113.50"
-    # Every username is distinct, so no pair bucket ever trips, but the per-IP
-    # bucket does after four sprayed attempts, locking the whole source IP.
+    # 每个用户名都不同，per-(用户名,IP) 桶永远不会触发；但 per-IP 桶在四次
+    # 喷洒后即触发，从而锁掉整个来源 IP。
     for i in range(4):
         assert auth.login_locked(f"user{i}", ip, now=500) == 0
         auth.note_login_failure(f"user{i}", ip, now=500)
@@ -288,14 +288,14 @@ def test_client_ip_ignores_spoofed_xff(monkeypatch):
             self.client = type("C", (), {"host": peer})()
             self.headers = {"X-Forwarded-For": xff} if xff else {}
 
-    # No trusted proxies: X-Forwarded-For is ignored, the real peer wins.
+    # 未配置可信代理：X-Forwarded-For 被忽略，以真实对端地址为准
     monkeypatch.setattr(config, "trusted_proxies", [])
     assert client_ip(_Req("198.51.100.7", xff="1.2.3.4")) == "198.51.100.7"
 
-    # Behind a trusted proxy: the right-most non-proxy hop is the client.
+    # 在可信代理之后：最右侧那个非代理跳点才是客户端
     monkeypatch.setattr(config, "trusted_proxies", ["10.0.0.0/8"])
     assert client_ip(_Req("10.0.0.9", xff="9.9.9.9, 10.0.0.5")) == "9.9.9.9"
-    # An untrusted direct peer still cannot spoof its way past.
+    # 不受信任的直连对端仍然伪造不过去
     assert client_ip(_Req("203.0.113.1", xff="9.9.9.9")) == "203.0.113.1"
 
 
