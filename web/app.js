@@ -6,10 +6,18 @@ const state = { token: localStorage.getItem("keepstack_token"), user: null,
 
 // ---------- API helper ----------
 async function api(path, opts = {}) {
-  const headers = opts.headers || {};
+  const { json, ...init } = opts;
+  const headers = { ...(init.headers || {}) };
   if (state.token) headers["Authorization"] = "Bearer " + state.token;
-  if (opts.json) { headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(opts.json); }
-  const res = await fetch(path, { ...opts, headers });
+  if (json !== undefined) {
+    headers["Content-Type"] = "application/json";
+    init.body = JSON.stringify(json);
+    // fetch defaults to GET and a GET request may not carry a body, so every
+    // caller that passed only `json` used to throw before the request left the
+    // page (this is what made sign-in fail with a bare "Invalid credentials").
+    if (!init.method) init.method = "POST";
+  }
+  const res = await fetch(path, { ...init, headers });
   if (res.status === 401) { logout(); throw new Error("unauthorised"); }
   if (!res.ok) { const t = await res.text(); throw new Error(t || res.statusText); }
   return res.headers.get("content-type")?.includes("json") ? res.json() : res;
@@ -29,7 +37,14 @@ $("#login-form").addEventListener("submit", async (e) => {
     const r = await api("/api/auth/login", { json: { username: $("#login-user").value, password: $("#login-pass").value } });
     state.token = r.token; localStorage.setItem("keepstack_token", r.token);
     state.user = r.user; enterApp();
-  } catch { $("#login-error").textContent = "Invalid credentials"; $("#login-error").classList.remove("hidden"); }
+  } catch (err) {
+    // 401 throws "unauthorised" from api(); anything else is a transport or
+    // server problem and must not be reported as bad credentials.
+    $("#login-error").textContent = err?.message === "unauthorised"
+      ? "Invalid credentials"
+      : "Sign-in failed: " + (err?.message || "network error");
+    $("#login-error").classList.remove("hidden");
+  }
 });
 $("#btn-logout").addEventListener("click", logout);
 function logout() { localStorage.removeItem("keepstack_token"); state.token = null; state.user = null;
