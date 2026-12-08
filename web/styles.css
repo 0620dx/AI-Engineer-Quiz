@@ -48,7 +48,7 @@ button, select, .nav-item, .facet-group, .tag-picker, .tag-list, .tag-row,
 
 /* 静态文字用 default 光标。cursor: auto 落在文字上会被浏览器换成 I 形
    文本光标（就是那根看着像在闪的竖杠），暗示这里能输入。 */
-.facet-group h4, .hint, .tag-list-foot, #page-info, .filter-label,
+.facet-label, .tag-list-foot, #page-info, .filter-label,
 .view-head h2, .empty { cursor: default; }
 
 /* 需要复制的地方明确放开。 */
@@ -93,17 +93,20 @@ input, textarea, .table td, .error, pre, code,
 
 /* ---------- 顶栏 ---------- */
 .topbar {
-  display: grid; grid-template-columns: 220px 1fr 320px; align-items: center; gap: var(--s3);
+  /* 右侧按钮组按内容定宽、搜索区弹性收放。原来第三列写死 320px，窗口一旦
+     收窄，中间那列被压到 0，整条顶栏就往右溢出、Sign out 被切掉。 */
+  display: grid; grid-template-columns: 220px minmax(180px, 1fr) auto; align-items: center; gap: var(--s3);
   padding: var(--s2) var(--s3); background: var(--base-1); border-bottom: 1px solid var(--base-3);
   position: sticky; top: 0; z-index: 20;
 }
 .topbar-left { display: flex; align-items: center; gap: var(--s2); }
-.search-box { display: flex; gap: var(--s1); }
+.search-box { display: flex; gap: var(--s1); min-width: 0; }
 .search-box input {
-  flex: 1; background: var(--base-0); border: 1px solid var(--base-3); color: var(--text);
+  flex: 1; min-width: 0; background: var(--base-0); border: 1px solid var(--base-3); color: var(--text);
   padding: var(--s2) var(--s2); border-radius: var(--radius-sm);
 }
 .search-box select {
+  flex: none;
   background: var(--base-0) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%2364708a' stroke-width='1.6' fill='none' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 12px center;
   border: 1px solid var(--base-3); color: var(--text); border-radius: var(--radius-sm);
   padding: 0 var(--s4) 0 var(--s2); appearance: none; -webkit-appearance: none; cursor: pointer;
@@ -122,21 +125,33 @@ input, textarea, .table td, .error, pre, code,
 .nav-item:hover { background: var(--base-2); color: var(--text); }
 .nav-item.active { background: var(--accent-dim); color: var(--accent); font-weight: 600; }
 
-.facets { display: flex; flex-direction: column; gap: var(--s4); }
-.facet-group h4 { margin: 0 0 var(--s2); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
-.facet-group ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+/* 筛选条：Library 视图内的一行工具条（媒体类型 + 标签）。
+   放在视图内部而不是全局侧栏——它只对素材列表生效，挂在全局导航区会让人
+   以为在任何页面都能点，实际切到 Dashboard 之后点什么都没有反馈。 */
+.facets {
+  display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2) var(--s4);
+  padding-bottom: var(--s3); margin-bottom: var(--s3); border-bottom: 1px solid var(--base-3);
+}
+.facet-group { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
+.facet-label {
+  font-size: 12px; text-transform: uppercase; letter-spacing: .06em;
+  color: var(--muted); white-space: nowrap;
+}
+.facet-group ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 /* 可点击项做成真正的 <button>：键盘可聚焦、语义是按钮、光标和焦点环由浏览器
    保证。原先是裸 <li> 挂 click，读屏软件只看到一串文本列表项。 */
 .facet-group li { display: flex; }
 .facet-group li > button {
-  flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between;
-  gap: var(--s2); padding: var(--s1) var(--s2); border: 0; border-radius: var(--radius-sm);
-  background: transparent; color: var(--text); font: inherit; font-size: 14px;
-  cursor: pointer; text-align: left;
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 5px 11px; font: inherit; font-size: 13px; text-align: left;
+  border: 1px solid var(--base-3); border-radius: 999px;
+  background: var(--base-1); color: var(--text); cursor: pointer;
+  transition: background .15s, border-color .15s, color .15s;
 }
-.facet-group li > button:hover { background: var(--base-2); }
-.facet-group li > button.active { background: var(--accent-dim); color: var(--accent); font-weight: 600; }
-.facet-group li .count { color: var(--muted); font-size: 12px; flex: none; }
+.facet-group li > button:hover { background: var(--base-2); border-color: var(--muted); }
+.facet-group li > button.active { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.facet-group li .count { color: var(--muted); font-size: 11px; flex: none; }
+.facet-group li > button.active .count { color: var(--accent); opacity: .75; }
 .facet-group li > button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 /* ---------- 内容区 ---------- */
@@ -249,6 +264,8 @@ input, textarea, .table td, .error, pre, code,
    标签数量没有上限，所以不做平铺长列表：点开是一个带滚动条的小浮层，
    内部有搜索框按前缀过滤。 */
 .tag-picker { position: relative; }
+/* 工具条里只占一行宽度，弹层再展开——不再让整串标签把侧栏撑成一根长条。 */
+.facet-group .tag-picker { width: 220px; }
 .tag-picker-toggle {
   display: flex; align-items: center; justify-content: space-between; gap: var(--s1);
   width: 100%; padding: 8px 10px; background: var(--base-1);
@@ -258,8 +275,8 @@ input, textarea, .table td, .error, pre, code,
 .tag-picker-toggle:hover, .tag-picker-toggle[aria-expanded="true"] { border-color: var(--accent); color: var(--text); }
 .tag-picker-toggle .caret { font-size: 10px; color: var(--muted); }
 .tag-picker-pop {
-  position: absolute; z-index: 40; top: calc(100% + 6px); left: 0; right: 0;
-  min-width: 240px; padding: var(--s1); display: flex; flex-direction: column; gap: 6px;
+  position: absolute; z-index: 40; top: calc(100% + 6px); left: 0; right: auto;
+  width: 300px; padding: var(--s1); display: flex; flex-direction: column; gap: 6px;
   background: var(--base-1); border: 1px solid var(--base-3);
   border-radius: var(--radius-sm); box-shadow: var(--shadow);
   max-height: calc(100vh - var(--s4));
@@ -291,7 +308,6 @@ input, textarea, .table td, .error, pre, code,
 .tag-row button:hover { border-color: var(--accent); color: var(--accent); }
 .tag-row button.neg:hover { border-color: var(--danger); color: var(--danger); }
 .tag-list-foot { color: var(--muted); font-size: 11px; min-height: 14px; }
-.facet-group .hint { margin: 6px 0 0; color: var(--muted); font-size: 11px; }
 
 /* ---------- 生效条件 chips ---------- */
 .filter-bar { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; margin-bottom: var(--s2); }
@@ -310,6 +326,12 @@ input, textarea, .table td, .error, pre, code,
 .pager { display: flex; align-items: center; justify-content: center; gap: var(--s2); margin-top: var(--s3); padding-bottom: var(--s4); }
 #page-info { color: var(--muted); font-size: 13px; min-width: 200px; text-align: center; }
 .pager button:disabled { opacity: .4; cursor: default; }
+
+/* 中等宽度：收紧组间距。筛选条在这里会自然折成两行（媒体类型一行、标签一行），
+   行距跟着收一下，避免两行之间空出一大块。 */
+@media (max-width: 1080px) {
+  .facets { gap: var(--s2) var(--s3); }
+}
 
 @media (max-width: 880px) {
   .topbar { grid-template-columns: 1fr; gap: var(--s2); }

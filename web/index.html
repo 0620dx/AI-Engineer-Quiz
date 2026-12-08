@@ -55,32 +55,6 @@
           <button class="nav-item admin-only" data-view="audit">Audit log</button>
         </nav>
 
-        <div id="facets" class="facets">
-          <div class="facet-group">
-            <h4>Media type</h4>
-            <ul id="facet-media"></ul>
-          </div>
-          <div class="facet-group">
-            <h4>Tags</h4>
-            <!-- 标签数量没有上限，所以这里不是一张平铺的长列表，而是一个
-                 可搜索的下拉选择器：点开是带滚动条的小窗口，敲字母按前缀
-                 过滤，每行两个按钮分别加入「包含」与「排除」。 -->
-            <div class="tag-picker">
-              <button id="tag-picker-toggle" class="tag-picker-toggle" type="button"
-                      aria-haspopup="listbox" aria-expanded="false">
-                <span id="tag-picker-label">Filter by tag…</span>
-                <span class="caret">▾</span>
-              </button>
-              <div id="tag-picker-pop" class="tag-picker-pop hidden" tabindex="-1">
-                <input id="tag-search" type="text" placeholder="Type to filter, e.g. t"
-                       autocomplete="off" spellcheck="false">
-                <div id="tag-list" class="tag-list" role="listbox"></div>
-                <div id="tag-list-foot" class="tag-list-foot"></div>
-              </div>
-            </div>
-            <p class="hint">+ include · − exclude</p>
-          </div>
-        </div>
       </aside>
 
       <main class="content">
@@ -95,6 +69,34 @@
                 <option value="largest">Largest</option>
               </select>
               <button id="btn-export" class="btn btn-ghost" type="button">Export CSV</button>
+            </div>
+          </div>
+          <!-- 筛选条只属于 Library。媒体类型和标签都是「对当前素材列表生效」的条件，
+               挂在全局侧栏上时，切到 Dashboard / Users 等页面后点它们不会产生任何
+               可见变化，看起来就像按钮坏了。放在视图内部，控件与作用对象一一对应，
+               其他页面也不再出现这类空点击。 -->
+          <div id="facets" class="facets">
+            <div class="facet-group">
+              <span class="facet-label" id="facet-media-label">Media type</span>
+              <ul id="facet-media" class="facet-pills" aria-labelledby="facet-media-label"></ul>
+            </div>
+            <div class="facet-group">
+              <span class="facet-label">Tags</span>
+              <!-- 标签数量没有上限，所以不做平铺长列表：点开是带滚动条的小窗口，
+                   敲字母按前缀过滤，每行两个按钮分别加入「包含」与「排除」。 -->
+              <div class="tag-picker">
+                <button id="tag-picker-toggle" class="tag-picker-toggle" type="button"
+                        aria-haspopup="listbox" aria-expanded="false">
+                  <span id="tag-picker-label">Filter by tag…</span>
+                  <span class="caret">▾</span>
+                </button>
+                <div id="tag-picker-pop" class="tag-picker-pop hidden" tabindex="-1">
+                  <input id="tag-search" type="text" placeholder="Type to filter, e.g. t"
+                         autocomplete="off" spellcheck="false">
+                  <div id="tag-list" class="tag-list" role="listbox"></div>
+                  <div id="tag-list-foot" class="tag-list-foot"></div>
+                </div>
+              </div>
             </div>
           </div>
           <!-- 生效中的条件全部收敛成一行 chips：单个可删，也能一键清空。 -->

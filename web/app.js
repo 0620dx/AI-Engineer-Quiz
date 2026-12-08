@@ -58,18 +58,25 @@ function enterApp() {
   loadLibrary();
 }
 
-// ---------- 左侧导航切换 ----------
-$$(".nav-item").forEach(btn => btn.addEventListener("click", () => {
-  $$(".nav-item").forEach(b => b.classList.remove("active")); btn.classList.add("active");
-  const view = btn.dataset.view;
+// ---------- 视图切换 ----------
+// 单一入口：导航、集合卡片、顶栏搜索都走这里。视图和当前可见控件必须同步，
+// 否则会出现「控件还看得见、但点击只改了状态、界面上什么也没发生」的情况。
+let currentView = "library";
+
+function switchView(view, { reload = true } = {}) {
+  currentView = view;
+  $$(".nav-item").forEach(b => b.classList.toggle("active", b.dataset.view === view));
   $$(".view").forEach(v => v.classList.add("hidden"));
-  $("#view-" + (view === "library" ? "library" : view)).classList.remove("hidden");
+  $("#view-" + view).classList.remove("hidden");
+  if (!reload) return;
   if (view === "library") loadLibrary();
-  if (view === "collections") loadCollections();
-  if (view === "dashboard") loadDashboard();
-  if (view === "users") loadUsers();
-  if (view === "audit") loadAudit();
-}));
+  else if (view === "collections") loadCollections();
+  else if (view === "dashboard") loadDashboard();
+  else if (view === "users") loadUsers();
+  else if (view === "audit") loadAudit();
+}
+
+$$(".nav-item").forEach(btn => btn.addEventListener("click", () => switchView(btn.dataset.view)));
 
 // ---------- 素材库 / 搜索与筛选 ----------
 const PAGE_SIZE = 24;
@@ -79,6 +86,9 @@ let inflight = null;    // 上一次列表请求的 AbortController
 
 $("#search").addEventListener("input", (e) => {
   state.q = e.target.value; state.page = 0;
+  // 顶栏搜索搜的是素材库：当前不在 Library 时先把视图切回去，否则输入之后
+  // 页面还停在 Dashboard，用户只会看到「打了字，什么都没变」。
+  if (currentView !== "library") switchView("library", { reload: false });
   clearTimeout(searchTimer); searchTimer = setTimeout(loadLibrary, 250);
 });
 $("#search-mode")?.addEventListener("change", (e) => { state.mode = e.target.value; state.page = 0; loadLibrary(); });
@@ -151,6 +161,11 @@ function countFilters() {
 }
 
 function renderMediaFacets(facets) {
+  // 每次筛选都会重建这排按钮，如果焦点正好停在其中一个上，重建会把焦点丢回
+  // body，连按键盘就没有承接点了。记住是哪个值，重建后补回去。
+  const focused = document.activeElement?.closest?.("#facet-media li > button");
+  const focusValue = focused ? focused.dataset.media : null;
+
   $("#facet-media").innerHTML = (facets.media_types || []).map((m) => {
     const on = state.media === m.value;
     return `<li><button type="button" class="${on ? "active" : ""}" data-media="${esc(m.value)}"
@@ -161,6 +176,11 @@ function renderMediaFacets(facets) {
     state.page = 0;
     loadLibrary();
   }));
+
+  if (focusValue) {
+    const same = $$("#facet-media li > button").find((b) => b.dataset.media === focusValue);
+    same?.focus({ preventScroll: true });
+  }
 }
 
 // ---------- 生效条件 chips ----------
@@ -334,9 +354,11 @@ function renderTagList(tags, total, q) {
       toggleTag(btn.closest(".tag-row").dataset.tag, btn.dataset.act);
     }));
   }
-  $("#tag-list-foot").textContent = q
-    ? `showing ${tags.length} of ${total} tags`
-    : `${total} tags`;
+  // 「+ include · − exclude」原先常驻在侧栏里占一行，现在跟着弹层走：
+  // 只在用户真的在挑标签时才出现，工具条本身保持一行高度。
+  const hint = "+ include · − exclude";
+  $("#tag-list-foot").textContent =
+    (q ? `showing ${tags.length} of ${total} tags` : `${total} tags`) + ` · ${hint}`;
   updatePickerLabel();
   // 结果条数变了，弹层自然高度也变了，重新决定朝上还是朝下。
   if (pickerOpen()) positionPicker();
@@ -534,10 +556,7 @@ async function loadCollections() {
     state.collectionName = card.querySelector(".n")?.textContent || "collection";
     state.media = null;
     state.tagsInclude = []; state.tagsExclude = []; state.page = 0;
-    $$(".nav-item").forEach(b => b.classList.remove("active"));
-    $('.nav-item[data-view="library"]').classList.add("active");
-    $$(".view").forEach(v => v.classList.add("hidden")); $("#view-library").classList.remove("hidden");
-    loadLibrary();
+    switchView("library");
   }));
 }
 $("#btn-new-collection").addEventListener("click", async () => {
